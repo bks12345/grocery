@@ -1,13 +1,4 @@
-// Controls the homepage Festival Sale section (components/ui/FestivalSale.jsx).
-//
-// The section only renders while `active` is true AND the current time is
-// before `endDate` — once the sale ends (or you flip `active` to false),
-// the section disappears entirely and "Shop by Category" moves up to take
-// its place, no code changes needed elsewhere.
-//
-// To run a new sale: update these fields and set `isFestivalSale: true`
-// (with a real `oldPrice`) on whichever products in data/products.js
-// should appear in the carousel.
+
 
 export const festivalSale = {
   active: true,
