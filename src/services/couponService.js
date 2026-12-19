@@ -1,104 +1,142 @@
-// Mimics real coupon endpoints. Seeded with a couple of default coupons so
-// the Cart/Offers pages have something real to show; Admin → Coupons lets
-// you add/edit/delete from there, all persisted to localStorage.
-
-const COUPONS_KEY = "daalbhat_coupons";
-const delay = (ms = 200) => new Promise((r) => setTimeout(r, ms));
+import {
+  collection,
+  doc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  getDoc,
+} from "firebase/firestore";
+import { db } from "../firebase/config";
 
 const defaultCoupons = [
-  {
-    code: "WELCOME10",
-    type: "percent",
-    value: 10,
-    description: "10% off your order",
-    expiresAt: null,
-    active: true,
-  },
-  {
-    code: "BULK50",
-    type: "flat",
-    value: 50,
-    description: "$50 off bulk pack orders",
-    expiresAt: null,
-    active: true,
-  },
+  { id: "c1", code: "WELCOME10", type: "percent", value: 10, description: "10% off welcome discount", active: true },
+  { id: "c2", code: "FREESHIP", type: "flat", value: 5, description: "Free standard shipping", active: true },
+  { id: "c3", code: "DAALBHAT20", type: "percent", value: 20, description: "20% off festival discount", active: true },
 ];
 
-function loadCoupons() {
+const COUPONS_KEY = "daalbhat_mock_coupons";
+
+function getStoredCoupons() {
   try {
-    const saved = localStorage.getItem(COUPONS_KEY);
-    if (!saved) {
-      saveCoupons(defaultCoupons);
-      return defaultCoupons;
-    }
-    const parsed = JSON.parse(saved);
-    return Array.isArray(parsed) ? parsed : defaultCoupons;
+    const data = localStorage.getItem(COUPONS_KEY);
+    return data ? JSON.parse(data) : defaultCoupons;
   } catch {
     return defaultCoupons;
   }
 }
 
-function saveCoupons(coupons) {
+function saveStoredCoupons(coupons) {
   try {
     localStorage.setItem(COUPONS_KEY, JSON.stringify(coupons));
-  } catch {
-    // Storage unavailable — coupons still work for this session
-  }
+  } catch {}
 }
 
-const isExpired = (coupon) =>
-  coupon.expiresAt ? new Date(coupon.expiresAt) < new Date() : false;
-
-/** GET /api/coupons — active, non-expired coupons (for the Offers page) */
 export async function getActiveCoupons() {
-  await delay();
-  return loadCoupons().filter((c) => c.active && !isExpired(c));
-}
-
-/** GET /api/coupons (admin) — everything, including inactive/expired */
-export async function getAllCoupons() {
-  await delay();
-  return loadCoupons();
-}
-
-/** POST /api/coupons/validate */
-export async function validateCoupon(code) {
-  await delay(150);
-  const coupon = loadCoupons().find(
-    (c) => c.code.toUpperCase() === code.trim().toUpperCase()
-  );
-  if (!coupon) throw new Error("Invalid coupon code.");
-  if (!coupon.active) throw new Error("This coupon is no longer active.");
-  if (isExpired(coupon)) throw new Error("This coupon has expired.");
-  return coupon;
-}
-
-/** POST /api/coupons (admin) */
-export async function createCoupon(coupon) {
-  await delay();
-  const coupons = loadCoupons();
-  if (coupons.some((c) => c.code.toUpperCase() === coupon.code.toUpperCase())) {
-    throw new Error("A coupon with this code already exists.");
+  try {
+    const snap = await getDocs(collection(db, "coupons"));
+    if (!snap.empty) {
+      return snap.docs
+        .map((d) => ({ ...d.data(), id: d.id, firestoreId: d.id }))
+        .filter((c) => c.active !== false);
+    }
+  } catch (err) {
+    console.warn("[couponService] Firestore getActiveCoupons failed, using fallback:", err.message);
   }
-  const next = [...coupons, { ...coupon, code: coupon.code.toUpperCase() }];
-  saveCoupons(next);
-  return next;
+  return getStoredCoupons().filter((c) => c.active !== false);
 }
 
-/** PATCH /api/coupons/:code (admin) */
-export async function updateCoupon(code, updates) {
-  await delay();
-  const coupons = loadCoupons().map((c) =>
-    c.code === code ? { ...c, ...updates } : c
+export async function validateCoupon(code) {
+  const cleanCode = code.trim().toUpperCase();
+  try {
+    const docSnap = await getDoc(doc(db, "coupons", cleanCode));
+    if (docSnap.exists()) {
+      const coupon = { ...docSnap.data(), id: docSnap.id, firestoreId: docSnap.id };
+      if (coupon.active !== false) {
+        return coupon;
+      }
+    }
+  } catch (err) {
+    console.warn("[couponService] Firestore validateCoupon failed, using fallback:", err.message);
+  }
+
+  const coupons = getStoredCoupons();
+  const found = coupons.find(
+    (c) => c.code.toUpperCase() === cleanCode && c.active !== false
   );
-  saveCoupons(coupons);
-  return coupons;
+
+  if (!found) {
+    throw new Error("Invalid or expired promo code");
+  }
+  return found;
 }
 
-/** DELETE /api/coupons/:code (admin) */
+export async function getAllCoupons() {
+  try {
+    const snap = await getDocs(collection(db, "coupons"));
+    if (!snap.empty) {
+      return snap.docs.map((d) => ({ ...d.data(), id: d.id, firestoreId: d.id }));
+    }
+  } catch (err) {
+    console.warn("[couponService] Firestore getAllCoupons failed, using fallback:", err.message);
+  }
+  return getStoredCoupons();
+}
+
+export async function createCoupon(coupon) {
+  const cleanCode = coupon.code.trim().toUpperCase();
+  const cleanCoupon = {
+    ...coupon,
+    code: cleanCode,
+    active: coupon.active !== undefined ? coupon.active : true,
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(doc(db, "coupons", cleanCode), cleanCoupon);
+    return { id: cleanCode, ...cleanCoupon };
+  } catch (err) {
+    console.warn("[couponService] Firestore createCoupon failed, using fallback:", err.message);
+  }
+
+  const coupons = getStoredCoupons();
+  coupons.push({ id: cleanCode, ...cleanCoupon });
+  saveStoredCoupons(coupons);
+  return cleanCoupon;
+}
+
+export async function updateCoupon(code, updates) {
+  const cleanCode = code.trim().toUpperCase();
+  try {
+    const docRef = doc(db, "coupons", cleanCode);
+    await updateDoc(docRef, updates);
+    const updated = await getDoc(docRef);
+    return { id: updated.id, ...updated.data() };
+  } catch (err) {
+    console.warn("[couponService] Firestore updateCoupon failed, using fallback:", err.message);
+  }
+
+  const coupons = getStoredCoupons();
+  const index = coupons.findIndex((c) => c.code.toUpperCase() === cleanCode);
+  if (index !== -1) {
+    coupons[index] = { ...coupons[index], ...updates };
+    saveStoredCoupons(coupons);
+    return coupons[index];
+  }
+  return null;
+}
+
 export async function deleteCoupon(code) {
-  await delay();
-  const coupons = loadCoupons().filter((c) => c.code !== code);
-  saveCoupons(coupons);
-  return coupons;
+  const cleanCode = code.trim().toUpperCase();
+  try {
+    await deleteDoc(doc(db, "coupons", cleanCode));
+    return true;
+  } catch (err) {
+    console.warn("[couponService] Firestore deleteCoupon failed, using fallback:", err.message);
+  }
+
+  let coupons = getStoredCoupons();
+  coupons = coupons.filter((c) => c.code.toUpperCase() !== cleanCode);
+  saveStoredCoupons(coupons);
+  return true;
 }

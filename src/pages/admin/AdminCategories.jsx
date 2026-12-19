@@ -131,6 +131,18 @@ export default function AdminCategories() {
                   </button>
                 </div>
               </div>
+              {(cat.subcategories || []).length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-basil-50">
+                  {cat.subcategories.map((sub) => (
+                    <span
+                      key={sub}
+                      className="text-[11px] font-medium bg-basil-50 text-basil-700 px-2.5 py-0.5 rounded-full"
+                    >
+                      {sub}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -166,7 +178,7 @@ export default function AdminCategories() {
                 <input
                   value={form.subcategoriesText}
                   onChange={(e) => setForm((f) => ({ ...f, subcategoriesText: e.target.value }))}
-                  placeholder="e.g. Citrus Fruits, Berries, Tropical Fruits"
+                  placeholder="e.g. Rice, Dal, Oil, Ghee, Flour (Atta), Salt, Sugar, Spices"
                   className="px-4 py-2.5 rounded-full bg-cream shadow-soft focus:shadow-soft-lg outline-none transition-shadow text-ink"
                 />
               </label>

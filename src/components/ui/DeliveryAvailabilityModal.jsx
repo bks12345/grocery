@@ -2,28 +2,41 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { PackageCheck, X, MapPinCheck } from "lucide-react";
-import { deliveryZones } from "../../data/deliveryZones";
-
-const featuredPostcodes = deliveryZones
-  .map((zone) => zone.postcodes[0])
-  .filter(Boolean)
-  .slice(0, 5);
+import { getFeaturedPostcodes } from "../../services/deliveryService";
 
 export default function DeliveryAvailabilityModal() {
   const [open, setOpen] = useState(false);
+  const [postcodes, setPostcodes] = useState([]);
   const dialogRef = useRef(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => setOpen(true), 400);
+    // Load available postcodes
+    getFeaturedPostcodes(6).then((codes) => {
+      if (codes && codes.length > 0) {
+        setPostcodes(codes);
+      }
+    });
+
+    const timer = setTimeout(() => {
+      setOpen(true);
+    }, 400);
+
     return () => clearTimeout(timer);
   }, []);
+
+  const handleClose = () => {
+    setOpen(false);
+  };
 
   useEffect(() => {
     if (!open) return;
 
     const handleKey = (e) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        handleClose();
+      }
     };
+
     document.addEventListener("keydown", handleKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -35,7 +48,7 @@ export default function DeliveryAvailabilityModal() {
     };
   }, [open]);
 
-  if (!open || featuredPostcodes.length === 0) return null;
+  if (!open || postcodes.length === 0) return null;
 
   return createPortal(
     <div
@@ -44,10 +57,9 @@ export default function DeliveryAvailabilityModal() {
       aria-modal="true"
       aria-labelledby="delivery-availability-title"
     >
-
       <div
         className="absolute inset-0 bg-ink/60 backdrop-blur-sm animate-modal-fade"
-        onClick={() => setOpen(false)}
+        onClick={handleClose}
         aria-hidden="true"
       />
 
@@ -58,8 +70,8 @@ export default function DeliveryAvailabilityModal() {
         className="relative w-full max-w-md bg-white rounded-3xl shadow-elevated outline-none animate-modal-pop"
       >
         <button
-          onClick={() => setOpen(false)}
-          aria-label="Close"
+          onClick={handleClose}
+          aria-label="Close delivery notice"
           className="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full text-ink-soft hover:text-ink hover:bg-basil-50 transition-colors"
         >
           <X size={20} />
@@ -80,11 +92,11 @@ export default function DeliveryAvailabilityModal() {
             Currently, we deliver only to the following postal codes:
           </p>
 
-          <div className="mt-6 flex flex-wrap justify-center gap-3 sm:gap-3.5">
-            {featuredPostcodes.map((code) => (
+          <div className="mt-6 flex flex-wrap justify-center gap-2.5 sm:gap-3">
+            {postcodes.map((code) => (
               <span
                 key={code}
-                className="inline-flex items-center justify-center px-4 py-1 rounded-2xl bg-basil-600 text-white font-semibold text-1xl sm:text-1xl"
+                className="inline-flex items-center justify-center px-4 py-1.5 rounded-2xl bg-basil-600 text-white font-semibold text-sm sm:text-base shadow-sm"
               >
                 {code}
               </span>
@@ -96,9 +108,8 @@ export default function DeliveryAvailabilityModal() {
             Please make sure your postal code is listed above before placing your order.
           </p>
 
-   
           <button
-            onClick={() => setOpen(false)}
+            onClick={handleClose}
             className="mt-7 w-full px-6 py-3.5 rounded-full bg-basil-600 text-white text-base font-semibold hover:bg-basil-700 hover:shadow-glow transition-all"
           >
             Got it, Continue Shopping
@@ -106,7 +117,7 @@ export default function DeliveryAvailabilityModal() {
 
           <Link
             to="/delivery-information"
-            onClick={() => setOpen(false)}
+            onClick={handleClose}
             className="inline-block mt-4 text-xs text-ink-soft/70 underline hover:text-basil-600 transition-colors"
           >
             View full delivery coverage

@@ -7,8 +7,15 @@ import {
   ClipboardList,
   Users,
   Tag,
+  Mail,
   Loader2,
   ArrowLeft,
+  Globe,
+  Beef,
+  Truck,
+  PartyPopper,
+  FileText,
+  Salad,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 
@@ -17,15 +24,22 @@ import { useAuth } from "../../context/AuthContext";
 // can already read the source or localStorage, so it isn't real security
 // either way. Turn this back on once a real backend/auth exists and this
 // check is backed by an actual server-side permission, not just UI.
-const REQUIRE_ADMIN_LOGIN = false;
+const REQUIRE_ADMIN_LOGIN = true;
 
 const navItems = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/admin/products", label: "Products", icon: Package },
   { to: "/admin/categories", label: "Categories", icon: FolderTree },
   { to: "/admin/orders", label: "Orders", icon: ClipboardList },
+  { to: "/admin/nepal-orders", label: "Nepal Orders", icon: Globe },
+  { to: "/admin/goat-stock", label: "Goat Stock", icon: Beef },
+  { to: "/admin/festival-sale", label: "Festival Sale", icon: PartyPopper },
+  { to: "/admin/customized-grocery", label: "Custom Grocery", icon: Salad },
+  { to: "/admin/delivery-zones", label: "Delivery Zones", icon: Truck },
   { to: "/admin/customers", label: "Customers", icon: Users },
   { to: "/admin/coupons", label: "Coupons", icon: Tag },
+  { to: "/admin/templates", label: "Templates", icon: Mail },
+  { to: "/admin/cms", label: "Site Content", icon: FileText },
 ];
 
 export default function AdminLayout() {

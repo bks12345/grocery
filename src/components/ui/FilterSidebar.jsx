@@ -1,5 +1,3 @@
-const ratingOptions = [4, 3, 2];
-
 export default function FilterSidebar({ filters, onChange, onClear, brands = [], categories = [] }) {
   const toggleBrand = (brand) => {
     const next = filters.brands.includes(brand)
@@ -109,38 +107,6 @@ export default function FilterSidebar({ filters, onChange, onClear, brands = [],
                 className="accent-basil-600"
               />
               {brand}
-            </label>
-          ))}
-        </div>
-      </div>
-
-      {/* Rating */}
-      <div className="py-5">
-        <h3 className="text-sm font-semibold text-ink mb-3">Rating</h3>
-        <div className="flex flex-col gap-2">
-          <label className="flex items-center gap-2 text-sm text-ink-soft cursor-pointer">
-            <input
-              type="radio"
-              name="rating"
-              checked={filters.minRating === 0}
-              onChange={() => onChange({ ...filters, minRating: 0 })}
-              className="accent-basil-600"
-            />
-            Any rating
-          </label>
-          {ratingOptions.map((r) => (
-            <label
-              key={r}
-              className="flex items-center gap-2 text-sm text-ink-soft cursor-pointer"
-            >
-              <input
-                type="radio"
-                name="rating"
-                checked={filters.minRating === r}
-                onChange={() => onChange({ ...filters, minRating: r })}
-                className="accent-basil-600"
-              />
-              {r}★ & up
             </label>
           ))}
         </div>

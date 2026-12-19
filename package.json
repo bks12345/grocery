@@ -10,9 +10,18 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "firebase:emulate": "npx -y firebase-tools@latest emulators:start",
+    "firebase:deploy": "npm run build && npx -y firebase-tools@latest deploy --only hosting,firestore:rules,storage --project daalbhat-grocery",
+    "firebase:deploy:all": "npm run build && npx -y firebase-tools@latest deploy --project daalbhat-grocery",
+    "db:seed-firestore": "node scripts/seedFirestore.js",
+    "db:backup": "node scripts/backupFirestore.js",
+    "db:clean-products": "node scripts/cleanProducts.js"
   },
   "dependencies": {
+    "@emailjs/browser": "^4.4.1",
+    "dotenv": "^16.4.7",
+    "firebase": "^11.4.0",
     "lucide-react": "^1.23.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

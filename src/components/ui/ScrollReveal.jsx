@@ -13,6 +13,13 @@ export default function ScrollReveal({ children, className = "" }) {
       return;
     }
 
+    // Immediately reveal elements already within or above the viewport on initial load
+    const rect = node.getBoundingClientRect();
+    if (rect.top < window.innerHeight + 60) {
+      setVisible(true);
+      return;
+    }
+
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -20,7 +27,7 @@ export default function ScrollReveal({ children, className = "" }) {
           observer.disconnect();
         }
       },
-      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+      { threshold: 0.04, rootMargin: "0px 0px 60px 0px" }
     );
     observer.observe(node);
     return () => observer.disconnect();
@@ -29,8 +36,8 @@ export default function ScrollReveal({ children, className = "" }) {
   return (
     <div
       ref={ref}
-      className={`transition-all duration-700 ease-out ${
-        visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
+      className={`transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform] ${
+        visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
       } ${className}`}
     >
       {children}

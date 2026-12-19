@@ -15,10 +15,10 @@ const VIEW_MODE_KEY = "daalbhat_shop_view_mode";
 
 const defaultFilters = {
   category: "",
+  subcategory: "",
   minPrice: 0,
   maxPrice: Infinity,
   brands: [],
-  minRating: 0,
   inStockOnly: false,
   bulkOnly: false,
   comboOnly: false,
@@ -51,6 +51,7 @@ export default function Shop() {
   const [filters, setFilters] = useState({
     ...defaultFilters,
     category: searchParams.get("category") || "",
+    subcategory: searchParams.get("subcategory") || "",
     bulkOnly: searchParams.get("bulk") === "true",
     comboOnly: searchParams.get("combo") === "true",
     festivalSaleOnly: searchParams.get("sale") === "true",
@@ -114,6 +115,7 @@ export default function Shop() {
     setFilters((prev) => ({
       ...prev,
       category: searchParams.get("category") || "",
+      subcategory: searchParams.get("subcategory") || "",
       bulkOnly: searchParams.get("bulk") === "true",
       comboOnly: searchParams.get("combo") === "true",
       festivalSaleOnly: searchParams.get("sale") === "true",
@@ -136,7 +138,9 @@ export default function Shop() {
   const activeCategory = categories?.find((c) => c.id === filters.category);
 
   const pageTitle =
-    activeCategory?.name ||
+    (activeCategory?.name && filters.subcategory
+      ? `${activeCategory.name} — ${filters.subcategory}`
+      : activeCategory?.name) ||
     (filters.bestSellerOnly && "Best Sellers") ||
     (filters.newOnly && "Latest Products") ||
     (filters.featuredOnly && "Featured Products") ||
@@ -152,6 +156,7 @@ export default function Shop() {
   const buildParams = ({ filters: f, search: s, sort: so, promo: pr }) => {
     const params = {};
     if (f.category) params.category = f.category;
+    if (f.subcategory) params.subcategory = f.subcategory;
     if (f.bulkOnly) params.bulk = "true";
     if (f.comboOnly) params.combo = "true";
     if (f.festivalSaleOnly) params.sale = "true";
@@ -206,6 +211,45 @@ export default function Shop() {
             </>
           )}
         </p>
+
+        {/* Subcategory filter pills when browsing a category with subcategories */}
+        {activeCategory?.subcategories?.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 mt-4">
+            <button
+              type="button"
+              onClick={() => handleFiltersChange({ ...filters, subcategory: "" })}
+              className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all ${
+                !filters.subcategory
+                  ? "bg-basil-600 text-white shadow-soft"
+                  : "bg-white text-ink-soft shadow-soft hover:bg-basil-50 hover:text-basil-700"
+              }`}
+            >
+              All {activeCategory.name}
+            </button>
+            {activeCategory.subcategories.map((sub) => {
+              const isSelected = filters.subcategory.toLowerCase() === sub.toLowerCase();
+              return (
+                <button
+                  key={sub}
+                  type="button"
+                  onClick={() =>
+                    handleFiltersChange({
+                      ...filters,
+                      subcategory: isSelected ? "" : sub,
+                    })
+                  }
+                  className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all ${
+                    isSelected
+                      ? "bg-basil-600 text-white shadow-soft"
+                      : "bg-white text-ink-soft shadow-soft hover:bg-basil-50 hover:text-basil-700"
+                  }`}
+                >
+                  {sub}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Search this list */}
