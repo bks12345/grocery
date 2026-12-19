@@ -22,11 +22,15 @@ rules_version = '2';
 //   - orderId: string (required, 1-64 chars)
 //   - userId: string or null (bound to auth.uid when authenticated)
 //   - items: list (required, 1-100 items)
-//   - status: string (required: 'pending' or 'confirmed' on create)
+//   - status: string (required: 'pending' or 'confirmed' on create; owner may transition to 'cancelled')
 //   - total: number (required, $0 to $100,000)
 //   - subtotal: number (required, $0 to $100,000)
 //   - deliveryMethod: string ('standard', 'express', 'pickup')
 //   - paymentMethod: string ('cod', 'card', 'bank_transfer', 'stripe')
+//   - cancelledAt: timestamp or string (optional, max 64 chars)
+//   - cancelledBy: string (optional, 'customer' on owner cancel)
+//   - cancelReason: string (optional, max 500 chars)
+//   - updatedAt: timestamp or string (optional, max 64 chars)
 //
 // Collection: contactMessages
 // Document ID: {msgId}
@@ -42,13 +46,23 @@ rules_version = '2';
 //   - customer: map with fullName (1-120 chars) & phone (1-30 chars)
 //   - address: map
 //   - products: list (1-50 items)
-//   - status: string (strictly 'pending' on create)
+//   - status: string (strictly 'pending' or 'not_approved' on create)
 //
 // Collection: mail
 // Document ID: {mailId}
 // Fields:
 //   - to: string or list (required)
 //   - message: map with subject (max 300 chars)
+//
+// Collection: emailTemplates
+// Document ID: {templateId} (e.g. 'order_confirmation', 'nepal_order_confirmation')
+// Fields:
+//   - subject: string (required, 1-300 chars)
+//   - bodyHtml: string (required, 1-50000 chars)
+//   - type: string (optional, 1-64 chars)
+//   - id: string (optional, 1-64 chars)
+//   - updatedAt: string (max 64 chars) or timestamp (optional)
+//   - createdAt: string (max 64 chars) or timestamp (optional)
 //
 // Admin Catalogs (Public Read, Admin Write with Type Enforcement):
 //   - products, categories, coupons, goatParts, customizedGrocery,
@@ -163,6 +177,23 @@ service cloud.firestore {
         ]);
     }
 
+    // Validates customer self-cancellation of their own pending/confirmed orders
+    function isValidUserOrderCancel() {
+      return isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        (!exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('blocked', false) == false) &&
+        resource.data.status in ['pending', 'confirmed'] &&
+        request.resource.data.status == 'cancelled' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'cancelledAt', 'cancelledBy', 'cancelReason', 'updatedAt'
+        ]) &&
+        (!('cancelledBy' in request.resource.data) || request.resource.data.cancelledBy == 'customer') &&
+        (!('cancelReason' in request.resource.data) || (request.resource.data.cancelReason is string && request.resource.data.cancelReason.size() <= 500)) &&
+        (!('cancelledAt' in request.resource.data) || request.resource.data.cancelledAt is timestamp || (request.resource.data.cancelledAt is string && request.resource.data.cancelledAt.size() <= 64)) &&
+        (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp || (request.resource.data.updatedAt is string && request.resource.data.updatedAt.size() <= 64));
+    }
+
     // Validates contact inquiries against payload injection, resource exhaustion, and suspended users
     function isValidContactMessage() {
       return (!isAuthenticated() ||
@@ -205,7 +236,7 @@ service cloud.firestore {
           request.resource.data.items is list &&
           request.resource.data.items.size() > 0 &&
           request.resource.data.items.size() <= 50 &&
-          request.resource.data.status == 'pending' &&
+          request.resource.data.status in ['pending', 'not_approved'] &&
           (!('senderPhone' in request.resource.data) || (request.resource.data.senderPhone is string && request.resource.data.senderPhone.size() <= 30)) &&
           (!('senderEmail' in request.resource.data) || (request.resource.data.senderEmail is string && request.resource.data.senderEmail.size() <= 150)) &&
           (!('recipientAddress' in request.resource.data) || (request.resource.data.recipientAddress is string && request.resource.data.recipientAddress.size() <= 300)) &&
@@ -224,7 +255,7 @@ service cloud.firestore {
           request.resource.data.products is list &&
           request.resource.data.products.size() > 0 &&
           request.resource.data.products.size() <= 50 &&
-          request.resource.data.status == 'pending' &&
+          request.resource.data.status in ['pending', 'not_approved'] &&
           (!('notes' in request.resource.data) || (request.resource.data.notes is string && request.resource.data.notes.size() <= 2000)) &&
           request.resource.data.keys().hasOnly(['customer', 'address', 'products', 'notes', 'status', 'createdAt', 'confirmed'])
         )
@@ -283,6 +314,21 @@ service cloud.firestore {
         request.resource.data.pricePerKg >= 0;
     }
 
+    // Validates email templates on admin creation or modification
+    function isValidEmailTemplate() {
+      return request.resource.data.subject is string &&
+        request.resource.data.subject.size() > 0 &&
+        request.resource.data.subject.size() <= 300 &&
+        request.resource.data.bodyHtml is string &&
+        request.resource.data.bodyHtml.size() > 0 &&
+        request.resource.data.bodyHtml.size() <= 50000 &&
+        (!('type' in request.resource.data) || (request.resource.data.type is string && request.resource.data.type.size() > 0 && request.resource.data.type.size() <= 64)) &&
+        (!('id' in request.resource.data) || (request.resource.data.id is string && request.resource.data.id.size() > 0 && request.resource.data.id.size() <= 64)) &&
+        (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp || (request.resource.data.updatedAt is string && request.resource.data.updatedAt.size() <= 64)) &&
+        (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp || (request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 64)) &&
+        request.resource.data.keys().hasOnly(['id', 'type', 'subject', 'bodyHtml', 'updatedAt', 'createdAt']);
+    }
+
     // -------------------------------------------------------------
     // Collection Security Rules
     // -------------------------------------------------------------
@@ -295,11 +341,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Orders Collection: Read own, validated placement, admin management
+    // Orders Collection: Read own, validated placement, owner cancellation, admin management
     match /orders/{orderId} {
       allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
       allow create: if isValidOrderCreate();
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin() || isValidUserOrderCancel();
+      allow delete: if isAdmin();
     }
 
     // Contact Messages: Validated creation, admin management
@@ -360,9 +407,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Email Templates: Admin only access
+    // Email Templates: Public read (non-sensitive storefront copy), validated admin mutation, admin delete
     match /emailTemplates/{templateId} {
-      allow read, write: if isAdmin();
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidEmailTemplate();
+      allow delete: if isAdmin();
     }
 
     // Store & Feature Settings: Public read for storefront flags only, admin write & admin read for sensitive configs

@@ -1,4 +1,4 @@
-import { Heart, Star, ArrowRight } from "lucide-react";
+import { Heart, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import PriceTag from "./PriceTag";
 import SafeImage from "./SafeImage";
@@ -53,13 +53,9 @@ export default function ProductListItem({ product }) {
           </h3>
         </Link>
 
-        <div className="flex items-center gap-1 text-xs text-ink-soft mt-1">
-          <Star size={12} className="fill-mango-400 text-mango-400" />
-          <span>{product.rating}</span>
-          <span className="text-ink-soft/50">({product.reviewsCount})</span>
-          <span className="text-ink-soft/40 mx-1">•</span>
-          <span>{product.weight}</span>
-        </div>
+        {product.weight && (
+          <p className="text-xs text-ink-soft mt-1">{product.weight}</p>
+        )}
 
         {product.description && (
           <p className="hidden sm:block text-sm text-ink-soft/80 mt-1.5 line-clamp-2 max-w-xl">

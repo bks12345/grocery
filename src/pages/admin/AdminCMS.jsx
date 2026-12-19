@@ -20,6 +20,9 @@ import {
   RefreshCw,
   Image as ImageIcon,
   Upload,
+  Calendar,
+  ArrowRight,
+  Eye,
 } from "lucide-react";
 import {
   getContent,
@@ -30,10 +33,12 @@ import {
 } from "../../services/contentService";
 import { categoryImages } from "../../data/images";
 import { uploadImageToStorage } from "../../services/storageService";
+import { renderTemplate, renderTemplateSegments } from "../../utils/template";
 
 const iconMap = {
   Sparkles,
   Layout,
+  CheckCircle2,
   Info,
   Phone,
   HelpCircle,
@@ -167,14 +172,16 @@ export default function AdminCMS() {
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-auto">
-          <a
-            href={getPreviewUrl(activeTab)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-basil-200 text-basil-700 text-sm font-medium hover:bg-basil-50 transition-colors"
-          >
-            <ExternalLink size={15} /> View Live Page
-          </a>
+          {activeTab !== "order-confirmation" && (
+            <a
+              href={getPreviewUrl(activeTab)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-basil-200 text-basil-700 text-sm font-medium hover:bg-basil-50 transition-colors"
+            >
+              <ExternalLink size={15} /> View Live Page
+            </a>
+          )}
           <button
             onClick={() => setShowResetModal(true)}
             disabled={saving || loading}
@@ -246,6 +253,9 @@ export default function AdminCMS() {
           <form onSubmit={handleSave} className="flex flex-col gap-8">
             {activeTab === "hero" && <HeroEditor data={data} setData={setData} />}
             {activeTab === "footer" && <FooterEditor data={data} setData={setData} />}
+            {activeTab === "order-confirmation" && (
+              <OrderConfirmationEditor data={data} setData={setData} />
+            )}
             {activeTab === "about" && <AboutEditor data={data} setData={setData} />}
             {activeTab === "contact" && <ContactEditor data={data} setData={setData} />}
             {activeTab === "faq" && <FAQEditor data={data} setData={setData} />}
@@ -1089,6 +1099,257 @@ function DeliveryInfoEditor({ data, setData }) {
         onChange={(e) => setData({ ...data, calloutText: e.target.value })}
         rows={2}
       />
+    </div>
+  );
+}
+
+/* ========================================================================= */
+/* 8. ORDER CONFIRMATION PAGE EDITOR                                         */
+/* ========================================================================= */
+const ORDER_CONFIRMATION_PLACEHOLDERS = [
+  { token: "{{orderId}}", label: "Order ID" },
+  { token: "{{customerName}}", label: "Customer Name" },
+  { token: "{{itemCount}}", label: "Items Count" },
+  { token: "{{paymentMethod}}", label: "Payment Method" },
+  { token: "{{total}}", label: "Total Paid" },
+  { token: "{{estimatedDelivery}}", label: "Estimated Delivery" },
+];
+
+function OrderConfirmationEditor({ data, setData }) {
+  const handleChange = (field, value) => {
+    setData({ ...data, [field]: value });
+  };
+
+  const insertPlaceholder = (field, token) => {
+    const current = data[field] || "";
+    const spacer = current && !current.endsWith(" ") && !current.endsWith("#") ? " " : "";
+    handleChange(field, `${current}${spacer}${token}`);
+  };
+
+  const sampleVars = {
+    orderId: "ORD-523358",
+    customerName: "Aakash",
+    itemCount: "1",
+    paymentMethod: data.codLabel || "Cash on Delivery",
+    total: "$129.00",
+    estimatedDelivery: "2-3 business days",
+  };
+
+  const previewHeading = renderTemplate(
+    data.heading || DEFAULT_CONTENT["order-confirmation"].heading,
+    sampleVars
+  );
+  const previewSegments = renderTemplateSegments(
+    data.messageTemplate || DEFAULT_CONTENT["order-confirmation"].messageTemplate,
+    sampleVars
+  );
+  const previewExtraNote = data.extraNote?.trim()
+    ? renderTemplate(data.extraNote, sampleVars)
+    : "";
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h3 className="font-display text-lg font-semibold text-ink">
+          Post-Order Confirmation Page (/order-confirmation)
+        </h3>
+        <p className="text-xs text-ink-soft">
+          Customize the headline, templated thank-you message, summary labels, optional post-order notice, and buttons shown immediately after a customer places an order.
+        </p>
+      </div>
+
+      {/* Heading & Templated Confirmation Message */}
+      <div className="flex flex-col gap-4">
+        <InputField
+          label="Headline"
+          value={data.heading || ""}
+          onChange={(e) => handleChange("heading", e.target.value)}
+          placeholder="Order placed!"
+        />
+
+        <div className="flex flex-col gap-2">
+          <TextAreaField
+            label="Confirmation Message Template"
+            value={data.messageTemplate || ""}
+            onChange={(e) => handleChange("messageTemplate", e.target.value)}
+            rows={3}
+            placeholder="Thanks for shopping with us — a confirmation has been sent for order #{{orderId}}."
+          />
+          <div className="p-3 rounded-2xl bg-basil-50/60 border border-basil-100">
+            <p className="text-[11px] font-medium text-ink-soft mb-2">
+              Click a placeholder to insert into the Confirmation Message:
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {ORDER_CONFIRMATION_PLACEHOLDERS.map((p) => (
+                <button
+                  key={p.token}
+                  type="button"
+                  onClick={() => insertPlaceholder("messageTemplate", p.token)}
+                  className="text-[11px] font-mono bg-white hover:bg-basil-600 hover:text-white text-basil-700 px-2.5 py-1 rounded-lg border border-basil-200 transition-colors"
+                  title={`Insert ${p.label}`}
+                >
+                  {p.token}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <TextAreaField
+          label="Optional Extra Notice / Instructions (shown below summary card, leave blank to hide)"
+          value={data.extraNote || ""}
+          onChange={(e) => handleChange("extraNote", e.target.value)}
+          rows={2}
+          placeholder="e.g. Please keep cash ready on delivery or contact us on WhatsApp with order #{{orderId}} for delivery updates."
+        />
+      </div>
+
+      {/* Summary Card Labels */}
+      <div className="p-5 rounded-2xl bg-basil-50/40 border border-basil-100 flex flex-col gap-4">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-basil-800">
+          Order Summary Labels
+        </h4>
+        <div className="grid sm:grid-cols-3 gap-4">
+          <InputField
+            label="Order Number Label"
+            value={data.orderNumberLabel || ""}
+            onChange={(e) => handleChange("orderNumberLabel", e.target.value)}
+          />
+          <InputField
+            label="Items Label"
+            value={data.itemsLabel || ""}
+            onChange={(e) => handleChange("itemsLabel", e.target.value)}
+          />
+          <InputField
+            label="Payment Method Label"
+            value={data.paymentMethodLabel || ""}
+            onChange={(e) => handleChange("paymentMethodLabel", e.target.value)}
+          />
+          <InputField
+            label="Total Paid Label"
+            value={data.totalPaidLabel || ""}
+            onChange={(e) => handleChange("totalPaidLabel", e.target.value)}
+          />
+          <InputField
+            label="Estimated Delivery Label"
+            value={data.estimatedDeliveryLabel || ""}
+            onChange={(e) => handleChange("estimatedDeliveryLabel", e.target.value)}
+          />
+          <InputField
+            label="COD Display Label"
+            value={data.codLabel || ""}
+            onChange={(e) => handleChange("codLabel", e.target.value)}
+          />
+        </div>
+      </div>
+
+      {/* Action Buttons */}
+      <div className="p-5 rounded-2xl bg-basil-50/40 border border-basil-100 flex flex-col gap-4">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-basil-800">
+          Action Buttons
+        </h4>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <InputField
+            label="Primary Button Text"
+            value={data.primaryCtaLabel || ""}
+            onChange={(e) => handleChange("primaryCtaLabel", e.target.value)}
+          />
+          <InputField
+            label="Primary Button Route"
+            value={data.primaryCtaLink || ""}
+            onChange={(e) => handleChange("primaryCtaLink", e.target.value)}
+          />
+          <InputField
+            label="Secondary Button Text"
+            value={data.secondaryCtaLabel || ""}
+            onChange={(e) => handleChange("secondaryCtaLabel", e.target.value)}
+          />
+          <InputField
+            label="Secondary Button Route"
+            value={data.secondaryCtaLink || ""}
+            onChange={(e) => handleChange("secondaryCtaLink", e.target.value)}
+          />
+        </div>
+      </div>
+
+      {/* Live Preview */}
+      <div className="rounded-3xl border border-basil-100 bg-cream/60 p-6 sm:p-8">
+        <div className="flex items-center justify-between mb-5">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-basil-700 bg-white px-3 py-1 rounded-full border border-basil-100">
+            <Eye size={13} /> Live Storefront Preview (Sample Order #ORD-523358)
+          </span>
+        </div>
+
+        <div className="max-w-lg mx-auto text-center">
+          <div className="w-14 h-14 mx-auto rounded-full bg-basil-50 flex items-center justify-center">
+            <CheckCircle2 size={28} className="text-basil-600" />
+          </div>
+          <h4 className="mt-4 font-display text-2xl font-semibold text-ink">
+            {previewHeading}
+          </h4>
+          <p className="mt-2 text-sm text-ink-soft whitespace-pre-line">
+            {previewSegments.map((seg, idx) =>
+              seg.type === "var" ? (
+                <span key={idx} className="font-medium text-ink">
+                  {seg.value}
+                </span>
+              ) : (
+                <span key={idx}>{seg.value}</span>
+              )
+            )}
+          </p>
+
+          <div className="bg-white rounded-3xl p-5 mt-6 text-left shadow-soft border border-basil-50">
+            <div className="flex items-center justify-between py-2">
+              <span className="text-xs text-ink-soft">
+                {data.orderNumberLabel || "Order number"}
+              </span>
+              <span className="text-xs font-medium text-ink">#ORD-523358</span>
+            </div>
+            <div className="flex items-center justify-between py-2 border-t border-basil-50">
+              <span className="text-xs text-ink-soft">{data.itemsLabel || "Items"}</span>
+              <span className="text-xs font-medium text-ink">1</span>
+            </div>
+            <div className="flex items-center justify-between py-2 border-t border-basil-50">
+              <span className="text-xs text-ink-soft">
+                {data.paymentMethodLabel || "Payment method"}
+              </span>
+              <span className="text-xs font-medium text-ink">
+                {data.codLabel || "Cash on Delivery"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between py-2 border-t border-basil-50">
+              <span className="text-xs text-ink-soft">
+                {data.totalPaidLabel || "Total paid"}
+              </span>
+              <span className="font-display text-base font-semibold text-ink">$129.00</span>
+            </div>
+          </div>
+
+          {previewExtraNote && (
+            <div className="mt-4 rounded-2xl bg-basil-50/70 border border-basil-100 px-4 py-3 text-xs text-ink-soft text-left whitespace-pre-line">
+              {previewExtraNote}
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 justify-center mt-5 text-xs text-ink-soft">
+            <Package size={14} className="text-basil-600" />
+            <span>{data.estimatedDeliveryLabel || "Estimated delivery:"}</span>
+            <span className="font-medium text-ink flex items-center gap-1">
+              <Calendar size={12} /> 2-3 business days
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5 justify-center mt-6 pointer-events-none">
+            <span className="inline-flex items-center gap-1.5 bg-basil-600 text-white px-5 py-2.5 rounded-full text-xs font-medium">
+              {data.primaryCtaLabel || "Continue Shopping"} <ArrowRight size={14} />
+            </span>
+            <span className="inline-flex items-center gap-1.5 bg-white shadow-soft text-ink px-5 py-2.5 rounded-full text-xs font-medium">
+              {data.secondaryCtaLabel || "Back to Home"}
+            </span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

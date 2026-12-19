@@ -26,6 +26,13 @@ import {
 } from "lucide-react";
 import * as goatService from "../../services/goatService";
 import { useStoreFeatures } from "../../hooks/useStoreFeatures";
+import {
+  getDiscountPercent,
+  calculateDiscountedPrice,
+  calculateDiscountPercent,
+} from "../../utils/discount";
+
+const DISCOUNT_PRESETS = [10, 15, 20, 25, 30, 40, 50];
 
 const partIcons = {
   beef: Beef,
@@ -78,6 +85,7 @@ export default function AdminGoatStock() {
   const [search, setSearch] = useState("");
   const [selectedGroup, setSelectedGroup] = useState("all");
   const [selectedStock, setSelectedStock] = useState("all");
+  const [discountFilter, setDiscountFilter] = useState("all");
   const [editingPart, setEditingPart] = useState(null); // null = closed, {} = new, {...} = editing
   const [updatingId, setUpdatingId] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -125,6 +133,43 @@ export default function AdminGoatStock() {
       showToast("Stock updated successfully.");
     } catch {
       showToast("Failed to update stock status.", "error");
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleSetDiscount = async (part, percent) => {
+    setUpdatingId(part.id);
+    try {
+      let updates = {};
+      if (percent <= 0) {
+        updates = {
+          name: part.name,
+          pricePerKg: Number(part.oldPricePerKg || part.pricePerKg),
+          oldPricePerKg: null,
+          discountPercent: null,
+          isHalfPrice: false,
+        };
+      } else {
+        const base = Number(part.oldPricePerKg || part.pricePerKg) || 0;
+        const newPrice = calculateDiscountedPrice(base, percent);
+        updates = {
+          name: part.name,
+          oldPricePerKg: base,
+          pricePerKg: newPrice,
+          discountPercent: percent,
+          isHalfPrice: percent === 50,
+        };
+      }
+      await goatService.updateGoatPart(part.id, updates);
+      await loadParts();
+      showToast(
+        percent > 0
+          ? `Applied ${percent}% OFF discount to "${part.name}".`
+          : `Cleared discount on "${part.name}".`
+      );
+    } catch {
+      showToast("Failed to update discount.", "error");
     } finally {
       setUpdatingId(null);
     }
@@ -189,9 +234,14 @@ export default function AdminGoatStock() {
         selectedStock === "all" ||
         (selectedStock === "inStock" && isPartInStock) ||
         (selectedStock === "outOfStock" && !isPartInStock);
-      return matchSearch && matchGroup && matchStock;
+      const pct = getDiscountPercent(p);
+      const matchDiscount =
+        discountFilter === "all" ||
+        (discountFilter === "discounted" && pct > 0) ||
+        (discountFilter === "regular" && pct === 0);
+      return matchSearch && matchGroup && matchStock && matchDiscount;
     });
-  }, [parts, search, selectedGroup, selectedStock]);
+  }, [parts, search, selectedGroup, selectedStock, discountFilter]);
 
   const stats = useMemo(() => {
     if (!parts) return { total: 0, inStock: 0, outOfStock: 0, avgPrice: 0 };
@@ -329,6 +379,17 @@ export default function AdminGoatStock() {
             <option value="outOfStock">Out of Stock Only</option>
           </select>
 
+          {/* Discount Filter */}
+          <select
+            value={discountFilter}
+            onChange={(e) => setDiscountFilter(e.target.value)}
+            className="px-3 py-2 rounded-full bg-white shadow-soft text-xs font-medium text-ink outline-none"
+          >
+            <option value="all">All Pricing</option>
+            <option value="discounted">On Sale (% Off)</option>
+            <option value="regular">Regular Price Only</option>
+          </select>
+
           {/* Add Part Button */}
           <button
             onClick={() => setEditingPart({ inStock: true, minQty: 0.5, pricePerKg: 1000, group: "cut", icon: "beef" })}
@@ -364,7 +425,7 @@ export default function AdminGoatStock() {
           <div className="text-center py-16 px-4">
             <p className="text-ink-soft text-sm">No goat cuts match the selected filters.</p>
             <button
-              onClick={() => { setSearch(""); setSelectedGroup("all"); setSelectedStock("all"); }}
+              onClick={() => { setSearch(""); setSelectedGroup("all"); setSelectedStock("all"); setDiscountFilter("all"); }}
               className="mt-2 text-xs font-semibold text-basil-600 hover:underline"
             >
               Clear filters
@@ -388,6 +449,8 @@ export default function AdminGoatStock() {
                   const isInStock = part.inStock !== false;
                   const isUpdating = updatingId === part.id;
                   const style = groupStyles[part.group] || groupStyles.cut;
+                  const discount = getDiscountPercent(part);
+                  const hasCustomDiscount = discount > 0 && !DISCOUNT_PRESETS.includes(discount);
 
                   return (
                     <tr
@@ -401,7 +464,14 @@ export default function AdminGoatStock() {
                         <div className="flex items-center gap-3">
                           <GoatCutThumb part={part} />
                           <div>
-                            <p className="font-semibold text-ink">{part.name}</p>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-semibold text-ink">{part.name}</p>
+                              {discount > 0 && (
+                                <span className="text-[10px] font-bold bg-tomato-100 text-tomato-700 px-2 py-0.5 rounded-full shrink-0 animate-pulse">
+                                  {discount}% OFF
+                                </span>
+                              )}
+                            </div>
                             <span className="text-xs text-ink-soft/60">ID: {part.id}</span>
                           </div>
                         </div>
@@ -416,7 +486,17 @@ export default function AdminGoatStock() {
 
                       {/* Price */}
                       <td className="px-4 py-3.5 font-semibold text-ink">
-                        ${part.pricePerKg?.toLocaleString()} <span className="text-xs text-ink-soft font-normal">/kg</span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={discount > 0 ? "text-tomato-600 font-bold" : ""}>
+                            ${part.pricePerKg?.toLocaleString()}
+                          </span>
+                          {part.oldPricePerKg && Number(part.oldPricePerKg) > Number(part.pricePerKg) && (
+                            <span className="text-xs text-ink-soft/50 line-through font-normal">
+                              ${Number(part.oldPricePerKg).toLocaleString()}
+                            </span>
+                          )}
+                          <span className="text-xs text-ink-soft font-normal">/kg</span>
+                        </div>
                       </td>
 
                       {/* Min Qty */}
@@ -450,7 +530,30 @@ export default function AdminGoatStock() {
 
                       {/* Actions */}
                       <td className="px-5 py-3.5">
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="flex items-center justify-end gap-2">
+                          <select
+                            value={discount || 0}
+                            onChange={(e) => handleSetDiscount(part, Number(e.target.value))}
+                            disabled={isUpdating}
+                            title="Quick Percentage Discount"
+                            className={`text-xs font-semibold px-2.5 py-1 rounded-full cursor-pointer outline-none transition-all disabled:opacity-60 ${
+                              discount > 0
+                                ? "bg-tomato-500 text-white hover:bg-tomato-600 shadow-soft"
+                                : "bg-cream text-ink-soft hover:bg-tomato-50 hover:text-tomato-600"
+                            }`}
+                          >
+                            <option value="0" className="bg-white text-ink">0% (Regular)</option>
+                            {hasCustomDiscount && (
+                              <option value={discount} className="bg-white text-ink">
+                                {discount}% OFF
+                              </option>
+                            )}
+                            {DISCOUNT_PRESETS.map((pct) => (
+                              <option key={pct} value={pct} className="bg-white text-ink">
+                                {pct}% OFF
+                              </option>
+                            ))}
+                          </select>
                           <button
                             onClick={() => setEditingPart(part)}
                             aria-label={`Edit ${part.name}`}
@@ -490,10 +593,14 @@ export default function AdminGoatStock() {
 }
 
 function GoatPartModal({ initial, onSave, onClose }) {
+  const initialDiscount = initial ? getDiscountPercent(initial) : 0;
   const [form, setForm] = useState(() => ({
     id: initial?.id || `g_${Date.now().toString().slice(-4)}`,
     name: initial?.name || "",
     pricePerKg: initial?.pricePerKg ?? 1000,
+    oldPricePerKg: initial?.oldPricePerKg ?? "",
+    discountPercent: initialDiscount > 0 ? initialDiscount : "",
+    isHalfPrice: Boolean(initial?.isHalfPrice) || initialDiscount === 50,
     minQty: initial?.minQty ?? 0.5,
     group: initial?.group || "cut",
     icon: initial?.icon || "beef",
@@ -504,6 +611,92 @@ function GoatPartModal({ initial, onSave, onClose }) {
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState(null);
+
+  const handleSellingPriceChange = (e) => {
+    const val = e.target.value;
+    setForm((prev) => {
+      const pct = calculateDiscountPercent(prev.oldPricePerKg, val);
+      return {
+        ...prev,
+        pricePerKg: val,
+        discountPercent: pct > 0 ? pct : "",
+        isHalfPrice: pct === 50,
+      };
+    });
+  };
+
+  const handleOldPriceChange = (e) => {
+    const val = e.target.value;
+    setForm((prev) => {
+      const oldNum = Number(val);
+      const pctNum = Number(prev.discountPercent);
+      if (oldNum > 0 && pctNum > 0 && pctNum < 100) {
+        return {
+          ...prev,
+          oldPricePerKg: val,
+          pricePerKg: calculateDiscountedPrice(oldNum, pctNum),
+          isHalfPrice: pctNum === 50,
+        };
+      }
+      const pct = calculateDiscountPercent(val, prev.pricePerKg);
+      return {
+        ...prev,
+        oldPricePerKg: val,
+        discountPercent: pct > 0 ? pct : "",
+        isHalfPrice: pct === 50,
+      };
+    });
+  };
+
+  const handleDiscountPercentChange = (e) => {
+    const raw = e.target.value;
+    if (raw === "") {
+      setForm((prev) => ({
+        ...prev,
+        pricePerKg: prev.oldPricePerKg || prev.pricePerKg,
+        oldPricePerKg: "",
+        discountPercent: "",
+        isHalfPrice: false,
+      }));
+      return;
+    }
+    const pct = Math.min(99, Math.max(0, Math.round(Number(raw) || 0)));
+    handleApplyPresetDiscount(pct);
+  };
+
+  const handleApplyPresetDiscount = (pct) => {
+    setForm((prev) => {
+      const base = Number(prev.oldPricePerKg || prev.pricePerKg) || 0;
+      if (pct <= 0 || base <= 0) {
+        return {
+          ...prev,
+          pricePerKg: prev.oldPricePerKg || prev.pricePerKg,
+          oldPricePerKg: "",
+          discountPercent: "",
+          isHalfPrice: false,
+        };
+      }
+      const newOldPrice = prev.oldPricePerKg || prev.pricePerKg;
+      const newPrice = calculateDiscountedPrice(base, pct);
+      return {
+        ...prev,
+        oldPricePerKg: newOldPrice,
+        pricePerKg: newPrice,
+        discountPercent: pct,
+        isHalfPrice: pct === 50,
+      };
+    });
+  };
+
+  const handleClearDiscount = () => {
+    setForm((prev) => ({
+      ...prev,
+      pricePerKg: prev.oldPricePerKg || prev.pricePerKg,
+      oldPricePerKg: "",
+      discountPercent: "",
+      isHalfPrice: false,
+    }));
+  };
 
   const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -526,15 +719,23 @@ function GoatPartModal({ initial, onSave, onClose }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.pricePerKg) {
-      setError("Name and Price per kg are required.");
+    if (!form.name.trim() || form.pricePerKg === "" || Number(form.pricePerKg) < 0) {
+      setError("Name and valid Price per kg are required.");
       return;
     }
     setSaving(true);
     try {
+      const finalDiscount = Number(form.discountPercent) > 0 ? Math.round(Number(form.discountPercent)) : null;
+      const finalOldPrice =
+        form.oldPricePerKg && Number(form.oldPricePerKg) > Number(form.pricePerKg)
+          ? Number(form.oldPricePerKg)
+          : null;
       await onSave({
         ...form,
         pricePerKg: Number(form.pricePerKg),
+        oldPricePerKg: finalOldPrice,
+        discountPercent: finalDiscount,
+        isHalfPrice: finalDiscount === 50 || Boolean(form.isHalfPrice),
         minQty: Number(form.minQty),
         stockKg: Number(form.stockKg),
       });
@@ -543,6 +744,11 @@ function GoatPartModal({ initial, onSave, onClose }) {
       setSaving(false);
     }
   };
+
+  const activeSavings =
+    Number(form.oldPricePerKg) > Number(form.pricePerKg)
+      ? Math.round((Number(form.oldPricePerKg) - Number(form.pricePerKg)) * 100) / 100
+      : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -571,31 +777,95 @@ function GoatPartModal({ initial, onSave, onClose }) {
             />
           </label>
 
-          <div className="grid grid-cols-2 gap-4">
+          {/* Selling Price, Regular Price, and Discount (% OFF) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium text-ink-soft">Price per kg ($) *</span>
+              <span className="font-medium text-ink-soft">Selling Price / kg ($) *</span>
               <input
                 type="number"
-                min="1"
-                step="1"
+                min="0"
+                step="any"
                 value={form.pricePerKg}
-                onChange={(e) => setForm((prev) => ({ ...prev, pricePerKg: e.target.value }))}
+                onChange={handleSellingPriceChange}
                 required
                 className="px-4 py-2.5 rounded-full bg-cream shadow-soft outline-none text-ink text-sm"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium text-ink-soft">Minimum Order Qty (kg)</span>
+              <span className="font-medium text-ink-soft">Regular / Old Price ($)</span>
               <input
                 type="number"
-                min="0.25"
-                step="0.25"
-                value={form.minQty}
-                onChange={(e) => setForm((prev) => ({ ...prev, minQty: e.target.value }))}
+                min="0"
+                step="any"
+                value={form.oldPricePerKg}
+                placeholder="e.g. 1200"
+                onChange={handleOldPriceChange}
+                className="px-4 py-2.5 rounded-full bg-cream shadow-soft outline-none text-ink text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium text-ink-soft">Discount (% OFF)</span>
+              <input
+                type="number"
+                min="0"
+                max="99"
+                step="1"
+                value={form.discountPercent}
+                placeholder="0"
+                onChange={handleDiscountPercentChange}
                 className="px-4 py-2.5 rounded-full bg-cream shadow-soft outline-none text-ink text-sm"
               />
             </label>
           </div>
+
+          {/* Quick Discount Presets */}
+          <div className="p-3.5 rounded-2xl bg-tomato-50/60 border border-tomato-100 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-tomato-700">Quick Discount Presets</span>
+              {activeSavings > 0 && (
+                <span className="text-[11px] font-semibold text-basil-700 bg-basil-50 px-2 py-0.5 rounded-full">
+                  Saves ${activeSavings.toLocaleString()}/kg ({form.discountPercent}% OFF)
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {DISCOUNT_PRESETS.map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => handleApplyPresetDiscount(pct)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-all ${
+                    Number(form.discountPercent) === pct
+                      ? "bg-tomato-500 text-white shadow-soft"
+                      : "bg-white text-ink-soft hover:bg-tomato-100 hover:text-tomato-700 border border-tomato-100"
+                  }`}
+                >
+                  {pct}% OFF
+                </button>
+              ))}
+              {(Number(form.discountPercent) > 0 || form.oldPricePerKg) && (
+                <button
+                  type="button"
+                  onClick={handleClearDiscount}
+                  className="px-2.5 py-1 rounded-full text-xs font-semibold bg-white text-ink-soft hover:bg-cream border border-ink-soft/15 transition-colors"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-ink-soft">Minimum Order Qty (kg)</span>
+            <input
+              type="number"
+              min="0.25"
+              step="0.25"
+              value={form.minQty}
+              onChange={(e) => setForm((prev) => ({ ...prev, minQty: e.target.value }))}
+              className="px-4 py-2.5 rounded-full bg-cream shadow-soft outline-none text-ink text-sm"
+            />
+          </label>
 
           <div className="grid grid-cols-2 gap-4">
             <label className="flex flex-col gap-1 text-sm">

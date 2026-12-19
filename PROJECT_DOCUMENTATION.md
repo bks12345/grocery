@@ -63,7 +63,7 @@ grocery/
 │   ├── data/             # Static datasets & fallback mock data
 │   ├── firebase/
 │   │   └── config.js     # Firebase SDK initialization (Auth, DB, Storage)
-│   ├── hooks/            # Custom React hooks (useAsync, useCountdown, useStoreFeatures)
+│   ├── hooks/            # Custom React hooks (useAsync, useCountdown, useStoreFeatures, useCmsContent)
 │   ├── pages/            # View components / Route destinations
 │   │   ├── admin/        # Admin views (Dashboard, Products, Categories, Orders, NepalOrders, GoatStock, FestivalSale, DeliveryZones, Templates, CMS)
 │   │   │   ├── AdminCategories.jsx
@@ -121,7 +121,8 @@ grocery/
 │   │   ├── storageService.js
 │   │   └── storeFeaturesService.js
 │   ├── utils/            # Shared Calculation & Data Utilities
-│   │   └── discount.js   # Centralized percentage discount calculations & bidirectional price helpers
+│   │   ├── discount.js   # Centralized percentage discount calculations & bidirectional price helpers
+│   │   └── template.js   # Shared placeholder interpolation, HTML escaping & plain-text extraction helpers
 │   ├── App.jsx           # Main Router & Application shell
 │   ├── index.css         # Tailwind & global stylesheet
 │   └── main.jsx          # React entry point
@@ -132,6 +133,44 @@ grocery/
 ---
 
 ## 4. Current Work & Status Tracker
+
+- **Phase 22: Customer Order Cancellation + Mail Template, Australian Checkout Address Dropdowns & Smart Relevance Search (`Account.jsx`, `AdminOrders.jsx`, `orderService.js`, `mailService.js`, `adminTemplateService.js`, `AdminTemplates.jsx`, `firestore.rules`, `australiaLocations.js`, `Checkout.jsx`, `productService.js`, `Navbar.jsx`)**:
+  - **Customer Order Cancellation from Profile (`/account?tab=orders`)**:
+    - Added "Cancel Order" action and confirmation modal (with optional preset/custom reason) on `pending`/`confirmed` orders in `Account.jsx` (`OrdersTab`), deep-linked from Navbar's Order History menu item.
+    - Added `orderService.cancelOrder(orderId, cancelReason)` and hardened `firestore.rules` with `isValidUserOrderCancel()` so authenticated order owners can only cancel their own `pending`/`confirmed` orders without mutating price, items, or ownership fields.
+    - Added dedicated editable `order_cancelled` email template in `adminTemplateService.js` & `AdminTemplates.jsx`, and wired `mailService.sendOrderCancelledEmail()` to notify both the customer (using the admin template) and the configured store admin email. Displayed customer cancellation reasons in `AdminOrders.jsx`.
+  - **Australian Delivery Address Dropdowns at Checkout (`Checkout.jsx`, `src/data/australiaLocations.js`)**:
+    - Built `australiaLocations.js` with all 8 Australian states/territories, major cities/regions, and suburbs with 4-digit postcodes.
+    - Replaced plain text State/City/Address fields in `Checkout.jsx` with cascading **State (Australia)**, **City / Region**, and **Address / Suburb** dropdowns (with automatic Postcode fill + manual "Other" fallback + Street Address line).
+  - **Relevant Product Search & Live Suggestions (`productService.js`, `Navbar.jsx`)**:
+    - Implemented `scoreProductRelevance()` in `productService.js` with multi-word tokenization, singular/plural stemming, South Asian/Australian grocery synonyms (`dal/daal/lentils`, `rice/chawal/basmati`, `oil/tel/mustard`, `flour/atta`, `ghee/ghiu`, `spice/masala`, etc.), field-weighted relevance ranking, plus full sorting and pagination in `queryProducts()`.
+    - Upgraded `Navbar.jsx` `SearchBar` with a debounced live dropdown showing top 6 relevant products (thumbnail, brand/subcategory/weight, price, `% OFF` badge) and direct link to all matching search results.
+
+- **Phase 21: Subcategories in Cooking Essentials & Catalog, Ratings/Stars Removal, and Zero-Flash CMS Across All Pages (`useCmsContent.js`, `categories.js`, `productService.js`, `ProductFormModal.jsx`, `AdminCategories.jsx`, `AdminProducts.jsx`, `Shop.jsx`, `Categories.jsx`, `MegaMenu.jsx`, `Navbar.jsx`, `ProductCard.jsx`, `ProductListItem.jsx`, `ProductDetails.jsx`, `FilterSidebar.jsx`, `GroceryEstimate.jsx`, and all CMS pages)**:
+  - **Subcategories End-to-End (Cooking Essentials: Rice, Dal, Oil, Ghee, Flour (Atta), Salt, Sugar, Spices, Tea, Coffee)**:
+    - Updated default `cooking-essentials` subcategories in `src/data/categories.js`.
+    - Added dynamic `Subcategory` dropdown in `ProductFormModal.jsx` (auto-populated from the selected category's subcategories) and displayed subcategory pills on category cards in `AdminCategories.jsx` and product rows in `AdminProducts.jsx`.
+    - Added `?subcategory=` URL filtering and interactive subcategory filter pills on `Shop.jsx`, backed by smart matching (`p.subcategory` + fallback keyword matching) in `productService.queryProducts()`.
+    - Wired `MegaMenu.jsx`, `Navbar.jsx` (mobile accordion), and `Categories.jsx` (clickable subcategory chips) directly to `/shop?category=...&subcategory=...`.
+  - **Removed Product Ratings & Stars**:
+    - Removed star icons, rating numbers, and review counts from `ProductCard.jsx`, `ProductListItem.jsx`, `ProductDetails.jsx`, and the Rating filter from `FilterSidebar.jsx` / `Shop.jsx` / `GroceryEstimate.jsx`.
+  - **Zero-Flash CMS Content Loading (`src/hooks/useCmsContent.js`)**:
+    - Created reusable `useCmsContent(key)` hook backed by `contentService`'s session memory cache so hardcoded `DEFAULT_CONTENT` copy never flashes before live Firestore CMS data loads.
+    - Migrated all 11 CMS-driven views (`Home.jsx` Hero, `Footer.jsx`, `About.jsx`, `Contact.jsx`, `FAQ.jsx`, `DeliveryInformation.jsx`, `PrivacyPolicy.jsx`, `Terms.jsx`, `ShippingPolicy.jsx`, `ReturnPolicy.jsx`, `OrderConfirmation.jsx`) to `useCmsContent(key)` with clean skeleton/spinner loading states.
+
+- **Phase 20: Post-Order Confirmation CMS & End-to-End Email Template Wiring (`template.js`, `contentService.js`, `AdminCMS.jsx`, `OrderConfirmation.jsx`, `Checkout.jsx`, `adminTemplateService.js`, `mailService.js`, `orderService.js`, `AdminTemplates.jsx`, `firestore.rules`)**:
+  - **Shared Template Engine (`src/utils/template.js`)**:
+    - Built zero-dependency template utilities (`escapeHtml`, `renderTemplate`, `renderTemplateSegments`, `htmlToPlainText`) supporting `{{placeholder}}` interpolation, XSS-safe React token rendering, and safe HTML value escaping for emails.
+  - **Post-Order Confirmation CMS (`/admin/cms` → `/order-confirmation`)**:
+    - Added `"order-confirmation"` CMS section to `contentService.js` (`DEFAULT_CONTENT` and `getAllContentKeys()`) backed by Firestore `content/order-confirmation` with local fallback and live `daalbhat:content-updated` sync.
+    - Built `OrderConfirmationEditor` in `AdminCMS.jsx` with editable headline, templated confirmation message (`Thanks for shopping with us — a confirmation has been sent for order #{{orderId}}.`), clickable placeholder insertion chips (`{{orderId}}`, `{{customerName}}`, `{{itemCount}}`, `{{paymentMethod}}`, `{{total}}`, `{{estimatedDelivery}}`), optional extra notice box, customizable summary card labels, CTA buttons, and a live sample preview (`#ORD-523358`).
+    - Wired `OrderConfirmation.jsx` to dynamically load CMS copy and render templated messages with highlighted order tokens; added session memory caching (`getMemoryCachedContent`) in `contentService.js`, checkout pre-warming in `Checkout.jsx`, and a loading guard in `OrderConfirmation.jsx` so default fallback copy never flashes before the live Firestore CMS template renders.
+  - **End-to-End Email Template Execution & Bug Fixes**:
+    - Fixed `adminTemplateService.js` so `getAllTemplates()` and `getTemplate()` merge Firestore overrides onto `DEFAULT_TEMPLATES` (preventing unedited templates from disappearing after saving one), sync updates to local cache, and support `resetTemplate(type)`.
+    - Wired `mailService.js` (`sendOrderConfirmationEmail`, `sendOrderStatusEmail`, `sendAdminNewOrderEmail`, `sendNepalOrderConfirmationEmail`, `sendNepalOrderStatusEmail`) to fetch admin-edited templates via `getTemplate()`, interpolate subject & body HTML with order data, and inject the custom HTML cleanly into the styled order receipt layout and EmailJS parameters.
+    - Wired `sendAdminNewOrderEmail(placed)` in `orderService.js` so new orders automatically alert the configured Admin Sender Email using the `admin_new_order` template.
+    - Enhanced `AdminTemplates.jsx` with clickable placeholder chips, live rendered email preview, per-template Reset Default action, save confirmation feedback, and a Firebase Auth Console notice for the `otp` template.
+    - Hardened and updated `firestore.rules` so `emailTemplates/{templateId}` allows public read (enabling customers to load customized confirmation templates during checkout) with strict admin-only validated writes (`isValidEmailTemplate()`).
 
 - **Phase 18: Storage Bucket Image Upload Fix & Full Security Rules Live Deployment (`storage.rules`, `package.json`, Firebase Hosting & Storage)**:
   - **Storage Bucket Image Upload Fix (`storage.rules`)**:
@@ -576,6 +615,37 @@ grocery/
 - [x] Validated production build (`npm run build`) and clean lint check (`npm run lint`).
 - [x] Deployed live to Firebase (`https://daalbhat-grocery.web.app`) releasing hosting bundle, security rules, and updated CSP headers.
 - [x] Installed Google Search Console ownership verification file (`public/googlee80f34ff984746bc.html`) and HTML verification `<meta>` tag in `index.html`, and deployed to live Firebase Hosting.
+
+### Phase 20: Post-Order Confirmation CMS & End-to-End Email Template Wiring (Completed)
+- [x] Create shared template interpolation and HTML escaping utility (`src/utils/template.js`).
+- [x] Add `"order-confirmation"` section to `contentService.js` and `OrderConfirmationEditor` with live preview and placeholder chips in `AdminCMS.jsx`.
+- [x] Wire `OrderConfirmation.jsx` and `Checkout.jsx` to dynamically render CMS-managed headline, templated confirmation message, summary labels, optional notice, and CTA buttons.
+- [x] Fix `adminTemplateService.js` to merge Firestore overrides over `DEFAULT_TEMPLATES`, keep local cache synchronized, and support `resetTemplate()`.
+- [x] Wire `mailService.js` (`sendOrderConfirmationEmail`, `sendOrderStatusEmail`, `sendAdminNewOrderEmail`, `sendNepalOrderConfirmationEmail`, `sendNepalOrderStatusEmail`) to fetch and render admin-edited templates from Firestore.
+- [x] Trigger `sendAdminNewOrderEmail` in `orderService.js` when a new order is placed.
+- [x] Upgrade `AdminTemplates.jsx` with clickable placeholder insertion, live rendered email preview, per-template reset, and Firebase Auth note for `otp`.
+- [x] Update `firestore.rules` to allow public read and validated admin writes (`isValidEmailTemplate()`) on `emailTemplates/{templateId}`.
+- [x] Rename homepage shortcut card label from `"Festival Sale"` to `"Offers"` (routing to `/offers`) in `src/pages/Home.jsx`.
+- [x] Simplify Nepal Orders statuses to only **Approved** (`approved`) and **Not Approved** (`not_approved`) across `AdminNepalOrders.jsx`, `nepalOrderService.js`, and `firestore.rules`, and replace generic `nepal_order_status` with dedicated `nepal_order_approved` and `nepal_order_not_approved` email templates in `adminTemplateService.js`, `AdminTemplates.jsx`, and `mailService.js`.
+- [x] Add percentage-based discount support for Book a Goat cuts matching Admin Products: updated `discount.js` (`oldPricePerKg`/`pricePerKg`), `goatService.js` (`setDoc` merge persistence for `oldPricePerKg`/`discountPercent`/`isHalfPrice`), `AdminGoatStock.jsx` (inline quick discount dropdown, `All Pricing / On Sale / Regular` filter, `% OFF` badges, strikethrough pricing, and 3-column bidirectional pricing grid with quick presets in `GoatPartModal`), and `BookGoat.jsx` (`% OFF` badges, strikethrough regular prices, live discount savings summary, and discounted cart integration).
+- [x] Validate template unit tests, `npm run lint`, and `npm run build`, and deploy to Firebase Hosting and Firestore Rules.
+
+### Phase 21: Subcategories (Cooking Essentials & Full Catalog), Ratings/Stars Removal & Zero-Flash CMS Audit (Completed)
+- [x] Add `Rice, Dal, Oil, Ghee, Flour (Atta), Salt, Sugar, Spices, Tea, Coffee` subcategories to `cooking-essentials` in `src/data/categories.js`.
+- [x] Add subcategory selector in `ProductFormModal.jsx`, subcategory pills in `AdminCategories.jsx`, and subcategory display in `AdminProducts.jsx`.
+- [x] Add `?subcategory=` filtering in `productService.js`, subcategory pill bar in `Shop.jsx`, and clickable subcategory links in `MegaMenu.jsx`, `Navbar.jsx`, and `Categories.jsx`.
+- [x] Remove product ratings, review counts, and stars from `ProductCard.jsx`, `ProductListItem.jsx`, `ProductDetails.jsx`, `FilterSidebar.jsx`, `Shop.jsx`, and `GroceryEstimate.jsx`.
+- [x] Create `src/hooks/useCmsContent.js` and migrate all 11 CMS-backed pages/components (`Home.jsx`, `Footer.jsx`, `About.jsx`, `Contact.jsx`, `FAQ.jsx`, `DeliveryInformation.jsx`, `PrivacyPolicy.jsx`, `Terms.jsx`, `ShippingPolicy.jsx`, `ReturnPolicy.jsx`, `OrderConfirmation.jsx`) to eliminate hardcoded default copy flashing before Firestore loads.
+- [x] Validate with `oxlint`, `vite build`, and deploy live to Firebase Hosting.
+
+### Phase 22: Customer Order Cancellation, Australian Checkout Dropdowns & Smart Product Search (Completed)
+- [x] Add `isValidUserOrderCancel()` to `firestore.rules` allowing order owners to cancel only their own `pending`/`confirmed` orders securely.
+- [x] Add `order_cancelled` editable email template to `adminTemplateService.js` and `AdminTemplates.jsx`, and wire `sendOrderCancelledEmail()` in `mailService.js` (notifying both customer and admin).
+- [x] Add `cancelOrder()` in `orderService.js`, Cancel Order button & reason modal in `Account.jsx`, and cancellation reason display in `AdminOrders.jsx`.
+- [x] Create `src/data/australiaLocations.js` and implement cascading Australian State, City, and Suburb/Address dropdowns with auto-postcode fill in `Checkout.jsx`.
+- [x] Implement relevance-scored search (`scoreProductRelevance`) with multi-word tokenization, stemming, grocery synonyms, sorting, and pagination in `productService.js`, plus live relevant product suggestions dropdown in `Navbar.jsx`.
+- [x] Smooth landing page loading & eliminate abrupt section pop-in: deduplicated concurrent Firestore product queries (`fetchAllProductsShared` cache) in `productService.js`, added CSS shimmer skeletons (`.skeleton-shimmer`, `.animate-smooth-in`) in `index.css` & `Skeletons.jsx`, matched exact Hero & 5-column grid heights in `Home.jsx` and `CategoryBar.jsx`, refined `ScrollReveal.jsx` easing/thresholds, and upgraded `FestivalSale.jsx` to smooth CSS grid-row + opacity expansion (`0fr -> 1fr`) without flashing default content.
+- [x] Validate unit tests, `oxlint`, `vite build`, and deploy hosting + `firestore.rules` to Firebase.
 
 ---
 

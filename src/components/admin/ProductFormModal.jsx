@@ -11,6 +11,7 @@ const emptyForm = {
   name: "",
   brand: "",
   category: "",
+  subcategory: "",
   price: "",
   oldPrice: "",
   discountPercent: "",
@@ -39,6 +40,7 @@ export default function ProductFormModal({ categories, allProducts = [], initial
     ...emptyForm,
     ...initial,
     category: initial?.categoryId || (typeof initial?.category === 'object' ? initial.category.id : initial?.category) || "",
+    subcategory: initial?.subcategory || "",
     price: initial?.price ?? "",
     oldPrice: initial?.oldPrice ?? "",
     discountPercent: initialDiscount > 0 ? initialDiscount : "",
@@ -264,6 +266,7 @@ export default function ProductFormModal({ categories, allProducts = [], initial
         image: primaryImage,
         images: form.images.length > 0 ? form.images : (primaryImage ? [primaryImage] : []),
         category: { id: form.category }, // Pass as object since backend expects it, or just use categoryId
+        subcategory: form.subcategory?.trim() || "",
         price: Number(form.price),
         oldPrice: form.oldPrice ? Number(form.oldPrice) : null,
         discountPercent: finalDiscount,
@@ -300,7 +303,17 @@ export default function ProductFormModal({ categories, allProducts = [], initial
               <span className="font-medium text-ink-soft">Category</span>
               <select
                 value={form.category}
-                onChange={handleChange("category")}
+                onChange={(e) => {
+                  const nextCatId = e.target.value;
+                  const nextCat = categories.find((c) => c.id === nextCatId);
+                  setForm((prev) => ({
+                    ...prev,
+                    category: nextCatId,
+                    subcategory: (nextCat?.subcategories || []).includes(prev.subcategory)
+                      ? prev.subcategory
+                      : "",
+                  }));
+                }}
                 required
                 className="px-4 py-2.5 rounded-full bg-cream shadow-soft focus:shadow-soft-lg outline-none transition-shadow text-ink"
               >
@@ -311,6 +324,42 @@ export default function ProductFormModal({ categories, allProducts = [], initial
               </select>
             </label>
           </div>
+
+          {/* Subcategory (dynamic based on selected category) */}
+          {(() => {
+            const selectedCat = categories.find((c) => c.id === form.category);
+            const subs = selectedCat?.subcategories || [];
+            if (!form.category) return null;
+            return (
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="font-medium text-ink-soft">
+                  Subcategory {subs.length > 0 ? `(${selectedCat?.name})` : "(Optional)"}
+                </span>
+                {subs.length > 0 ? (
+                  <select
+                    value={form.subcategory}
+                    onChange={handleChange("subcategory")}
+                    className="px-4 py-2.5 rounded-full bg-cream shadow-soft focus:shadow-soft-lg outline-none transition-shadow text-ink"
+                  >
+                    <option value="">None / General</option>
+                    {subs.map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={form.subcategory}
+                    onChange={handleChange("subcategory")}
+                    placeholder="e.g. Rice, Dal, Oil"
+                    className="px-4 py-2.5 rounded-full bg-cream shadow-soft focus:shadow-soft-lg outline-none transition-shadow text-ink"
+                  />
+                )}
+              </label>
+            );
+          })()}
 
           {/* Price, Regular Price, and Percentage Off */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

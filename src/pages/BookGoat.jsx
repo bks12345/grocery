@@ -29,6 +29,7 @@ import { goatQtyStep, goatHeroImage, goatFeatureImages } from "../data/goatParts
 import * as goatService from "../services/goatService";
 import { useCart } from "../context/CartContext";
 import SafeImage from "../components/ui/SafeImage";
+import { getDiscountPercent } from "../utils/discount";
 
 // Maps each part's `icon` key (data/goatParts.js) to its component, and each
 // `group` to a color pairing — organs and extras get a distinct palette from
@@ -145,14 +146,28 @@ export default function BookGoat() {
           const part = (availableParts || []).find((p) => p.id === id);
           if (!part) return null;
           const qty = selections[id];
-          return { ...part, quantity: qty, total: Math.round(qty * part.pricePerKg) };
+          const discount = getDiscountPercent(part);
+          const total = Math.round(qty * Number(part.pricePerKg || 0) * 100) / 100;
+          const regularTotal =
+            part.oldPricePerKg && Number(part.oldPricePerKg) > Number(part.pricePerKg)
+              ? Math.round(qty * Number(part.oldPricePerKg) * 100) / 100
+              : total;
+          return {
+            ...part,
+            quantity: qty,
+            discount,
+            total,
+            regularTotal,
+            savings: Math.max(0, Math.round((regularTotal - total) * 100) / 100),
+          };
         })
         .filter(Boolean),
     [selections, selectedIds, availableParts]
   );
 
   const totalWeight = selectionDetails.reduce((sum, s) => sum + s.quantity, 0);
-  const totalAmount = selectionDetails.reduce((sum, s) => sum + s.total, 0);
+  const totalAmount = Math.round(selectionDetails.reduce((sum, s) => sum + s.total, 0) * 100) / 100;
+  const totalSavings = Math.round(selectionDetails.reduce((sum, s) => sum + s.savings, 0) * 100) / 100;
 
   const handleAddToCart = () => {
     if (selectionDetails.length === 0) {
@@ -165,11 +180,14 @@ export default function BookGoat() {
           id: item.id,
           name: `Goat ${item.name}`,
           price: item.pricePerKg,
+          oldPrice: item.oldPricePerKg || null,
+          discountPercent: item.discount || null,
+          isHalfPrice: item.discount === 50,
           weight: "per kg",
           category: "meat-seafood",
           inStock: true,
-          image: `/images/goat-parts/${item.id}.jpg`,
-          fallbackImage: item.image,
+          image: item.image || `/images/goat-parts/${item.id}.jpg`,
+          fallbackImage: `/images/goat-parts/${item.id}.jpg`,
         },
         item.quantity
       );
@@ -287,6 +305,7 @@ export default function BookGoat() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {availableParts.map((part) => {
                 const selected = selections[part.id] != null;
+                const discount = getDiscountPercent(part);
                 return (
                   <button
                     key={part.id}
@@ -299,6 +318,11 @@ export default function BookGoat() {
                         : "border-ink-soft/10 bg-white hover:border-basil-300"
                     }`}
                   >
+                    {discount > 0 && (
+                      <span className="absolute top-2 left-2 rounded-full bg-tomato-500 text-white text-[10px] font-bold px-2 py-0.5 shadow-sm">
+                        {discount}% OFF
+                      </span>
+                    )}
                     {selected && (
                       <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-basil-600 text-white flex items-center justify-center">
                         <Check size={12} aria-hidden="true" />
@@ -306,7 +330,16 @@ export default function BookGoat() {
                     )}
                     <GoatPartIllustration part={part} />
                     <span className="text-sm font-medium text-ink">{part.name}</span>
-                    <span className="text-xs text-ink-soft/60">${part.pricePerKg?.toLocaleString()} /kg</span>
+                    <div className="flex items-center justify-center gap-1.5 flex-wrap text-xs">
+                      <span className={discount > 0 ? "text-tomato-600 font-semibold" : "text-ink-soft/60"}>
+                        ${part.pricePerKg?.toLocaleString()} /kg
+                      </span>
+                      {part.oldPricePerKg && Number(part.oldPricePerKg) > Number(part.pricePerKg) && (
+                        <span className="text-[11px] text-ink-soft/45 line-through">
+                          ${Number(part.oldPricePerKg).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
                   </button>
                 );
               })}
@@ -336,9 +369,24 @@ export default function BookGoat() {
                   {selectionDetails.map((item) => (
                     <tr key={item.id} className="border-t border-basil-50">
                       <td className="px-4 py-3 text-ink font-medium">
-                        {item.name}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>{item.name}</span>
+                          {item.discount > 0 && (
+                            <span className="text-[10px] font-bold bg-tomato-100 text-tomato-700 px-1.5 py-0.5 rounded-full">
+                              {item.discount}% OFF
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-ink-soft/60 font-normal mt-0.5">
-                          ${item.pricePerKg.toLocaleString()}/kg · ${item.total.toLocaleString()} total
+                          <span className={item.discount > 0 ? "text-tomato-600 font-medium" : ""}>
+                            ${item.pricePerKg.toLocaleString()}/kg
+                          </span>
+                          {item.oldPricePerKg && Number(item.oldPricePerKg) > Number(item.pricePerKg) && (
+                            <span className="line-through ml-1 text-ink-soft/45">
+                              ${Number(item.oldPricePerKg).toLocaleString()}
+                            </span>
+                          )}
+                          {" · "}${item.total.toLocaleString()} total
                         </p>
                       </td>
                       <td className="px-4 py-3">
@@ -421,6 +469,12 @@ export default function BookGoat() {
                 <span>Total Weight</span>
                 <span className="text-ink font-medium">{totalWeight.toFixed(1)} kg</span>
               </div>
+              {totalSavings > 0 && (
+                <div className="flex justify-between text-tomato-600 text-xs font-semibold">
+                  <span>Discount Savings</span>
+                  <span>−${totalSavings.toLocaleString()}</span>
+                </div>
+              )}
               <div className="flex justify-between text-base mt-1">
                 <span className="font-medium text-ink">Total Amount</span>
                 <span className="font-semibold text-basil-700">${totalAmount.toLocaleString()}</span>

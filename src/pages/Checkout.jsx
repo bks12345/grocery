@@ -4,6 +4,12 @@ import { Truck, Zap, Banknote, CreditCard, Smartphone, Loader2 } from "lucide-re
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import * as orderService from "../services/orderService";
+import { getContent } from "../services/contentService";
+import {
+  AU_STATES,
+  getCitiesForState,
+  getSuburbsForCity,
+} from "../data/australiaLocations";
 
 const FREE_DELIVERY_THRESHOLD = 700;
 const STANDARD_FEE = 49;
@@ -13,9 +19,12 @@ const initialAddress = {
   fullName: "",
   email: "",
   phone: "",
-  addressLine: "",
-  city: "",
-  state: "",
+  state: "NSW",
+  city: "Sydney",
+  customCity: "",
+  suburb: "",
+  customSuburb: "",
+  streetAddress: "",
   pincode: "",
 };
 
@@ -32,6 +41,12 @@ export default function Checkout() {
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState(null);
 
+  // Pre-warm the CMS Order Confirmation template while the customer is on checkout
+  // so /order-confirmation renders the live admin template immediately with zero flash.
+  useEffect(() => {
+    getContent("order-confirmation").catch(() => {});
+  }, []);
+
   // `user` loads asynchronously (session restore on refresh isn't instant),
   // so pre-filling via useState's initial value alone would often run
   // before the user is available. Fill in name/phone once they load,
@@ -46,11 +61,6 @@ export default function Checkout() {
     }));
   }, [user]);
 
-  // clearCart() after a successful order would otherwise make `items` empty
-  // while Checkout is still mounted, which — without this flag — would
-  // immediately redirect back to /cart instead of on to the confirmation
-  // page. This flag tells the empty-cart guard below to stand down once an
-  // order has actually been placed.
   const orderPlacedRef = useRef(false);
 
   useEffect(() => {
@@ -66,6 +76,10 @@ export default function Checkout() {
     }
   }, [user, loading, navigate]);
 
+  const availableCities = getCitiesForState(address.state);
+  const availableSuburbs =
+    address.city && address.city !== "__other__" ? getSuburbsForCity(address.city) : [];
+
   const deliveryFee =
     deliveryMethod === "express"
       ? EXPRESS_FEE
@@ -77,10 +91,81 @@ export default function Checkout() {
   const handleAddressChange = (field) => (e) =>
     setAddress((prev) => ({ ...prev, [field]: e.target.value }));
 
+  const handleStateChange = (e) => {
+    const nextState = e.target.value;
+    const cities = getCitiesForState(nextState);
+    const firstCity = cities[0] || "";
+    setAddress((prev) => ({
+      ...prev,
+      state: nextState,
+      city: firstCity,
+      customCity: "",
+      suburb: "",
+      customSuburb: "",
+      pincode: "",
+    }));
+  };
+
+  const handleCityChange = (e) => {
+    const nextCity = e.target.value;
+    setAddress((prev) => ({
+      ...prev,
+      city: nextCity,
+      customCity: nextCity === "__other__" ? prev.customCity : "",
+      suburb: "",
+      customSuburb: "",
+      pincode: "",
+    }));
+  };
+
+  const handleSuburbChange = (e) => {
+    const nextSuburb = e.target.value;
+    if (nextSuburb === "__other__") {
+      setAddress((prev) => ({
+        ...prev,
+        suburb: "__other__",
+        pincode: prev.pincode,
+      }));
+      return;
+    }
+    const matched = availableSuburbs.find((s) => s.name === nextSuburb);
+    setAddress((prev) => ({
+      ...prev,
+      suburb: nextSuburb,
+      customSuburb: "",
+      pincode: matched ? matched.postcode : prev.pincode,
+    }));
+  };
+
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
     setPlacing(true);
     setError(null);
+
+    const resolvedCity =
+      address.city === "__other__" ? address.customCity.trim() : address.city;
+    const resolvedSuburb =
+      address.suburb === "__other__" ? address.customSuburb.trim() : address.suburb;
+    const street = address.streetAddress.trim();
+    const combinedAddressLine = [street, resolvedSuburb].filter(Boolean).join(", ");
+
+    if (!address.state || !resolvedCity || !combinedAddressLine || !address.pincode.trim()) {
+      setError("Please select your Australian state, city, address/suburb, and postcode.");
+      setPlacing(false);
+      return;
+    }
+
+    const formattedAddress = {
+      fullName: address.fullName.trim(),
+      email: address.email.trim(),
+      phone: address.phone.trim(),
+      addressLine: combinedAddressLine,
+      suburb: resolvedSuburb,
+      city: resolvedCity,
+      state: address.state,
+      country: "Australia",
+      pincode: address.pincode.trim(),
+    };
 
     try {
       const placedOrder = await orderService.placeOrder(
@@ -92,7 +177,7 @@ export default function Checkout() {
             quantity: Number(i.quantity || 1),
             image: i.product?.image || i.image || "",
           })),
-          address,
+          address: formattedAddress,
           deliveryMethod,
           paymentMethod,
           subtotal: Number(subtotal || 0),
@@ -115,6 +200,7 @@ export default function Checkout() {
         replace: true,
         state: {
           orderId: placedOrder.orderId,
+          customerName: formattedAddress.fullName || user?.name || "",
           estimatedDelivery: placedOrder.estimatedDelivery,
           total: placedOrder.total,
           itemCount,
@@ -151,9 +237,14 @@ export default function Checkout() {
         <div className="lg:col-span-2 flex flex-col gap-6">
           {/* Delivery address */}
           <div className="card-elevated rounded-3xl p-6">
-            <h2 className="font-display text-lg font-semibold text-ink mb-4">
-              Delivery Address
-            </h2>
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h2 className="font-display text-lg font-semibold text-ink">
+                Delivery Address (Australia)
+              </h2>
+              <span className="text-xs font-medium text-basil-700 bg-basil-50 px-2.5 py-1 rounded-full">
+                🇦🇺 Australia
+              </span>
+            </div>
             <div className="grid sm:grid-cols-2 gap-4">
               <Field
                 label="Full name"
@@ -175,36 +266,107 @@ export default function Checkout() {
                 type="tel"
                 value={address.phone}
                 onChange={handleAddressChange("phone")}
+                placeholder="e.g. 0412 345 678"
                 autoComplete="tel"
                 required
               />
+
+              {/* State (Australia) Dropdown */}
+              <SelectField
+                label="State / Territory (Australia)"
+                value={address.state}
+                onChange={handleStateChange}
+                required
+              >
+                <option value="">Select state...</option>
+                {AU_STATES.map((st) => (
+                  <option key={st.code} value={st.code}>
+                    {st.name} ({st.code})
+                  </option>
+                ))}
+              </SelectField>
+
+              {/* City / Region Dropdown */}
+              <SelectField
+                label="City / Region"
+                value={address.city}
+                onChange={handleCityChange}
+                disabled={!address.state}
+                required
+              >
+                <option value="">Select city...</option>
+                {availableCities.map((city) => (
+                  <option key={city} value={city}>
+                    {city}
+                  </option>
+                ))}
+                <option value="__other__">Other city / town (Enter manually)</option>
+              </SelectField>
+
+              {address.city === "__other__" && (
+                <Field
+                  label="Enter City / Town"
+                  value={address.customCity}
+                  onChange={handleAddressChange("customCity")}
+                  placeholder="e.g. Bathurst"
+                  required
+                />
+              )}
+
+              {/* Suburb / Delivery Area Dropdown */}
+              {availableSuburbs.length > 0 ? (
+                <SelectField
+                  label="Address / Suburb"
+                  value={address.suburb}
+                  onChange={handleSuburbChange}
+                  required
+                >
+                  <option value="">Select suburb...</option>
+                  {availableSuburbs.map((s) => (
+                    <option key={`${s.name}-${s.postcode}`} value={s.name}>
+                      {s.name} ({s.postcode})
+                    </option>
+                  ))}
+                  <option value="__other__">Other suburb (Enter manually)</option>
+                </SelectField>
+              ) : (
+                <Field
+                  label="Address / Suburb"
+                  value={address.customSuburb}
+                  onChange={handleAddressChange("customSuburb")}
+                  placeholder="Enter your suburb"
+                  required
+                />
+              )}
+
+              {address.suburb === "__other__" && (
+                <Field
+                  label="Enter Suburb"
+                  value={address.customSuburb}
+                  onChange={handleAddressChange("customSuburb")}
+                  placeholder="e.g. Auburn"
+                  required
+                />
+              )}
+
               <Field
-                label="Address"
-                value={address.addressLine}
-                onChange={handleAddressChange("addressLine")}
+                label="Street Address (Unit / House No. & Street)"
+                value={address.streetAddress}
+                onChange={handleAddressChange("streetAddress")}
+                placeholder="e.g. Unit 4, 25 George Street"
                 autoComplete="street-address"
                 required
                 className="sm:col-span-2"
               />
+
               <Field
-                label="City"
-                value={address.city}
-                onChange={handleAddressChange("city")}
-                autoComplete="address-level2"
-                required
-              />
-              <Field
-                label="State"
-                value={address.state}
-                onChange={handleAddressChange("state")}
-                autoComplete="address-level1"
-                required
-              />
-              <Field
-                label="PIN code"
+                label="Postcode"
                 value={address.pincode}
                 onChange={handleAddressChange("pincode")}
+                placeholder="e.g. 2150"
                 autoComplete="postal-code"
+                inputMode="numeric"
+                maxLength={4}
                 required
               />
             </div>
@@ -349,6 +511,20 @@ function Field({ label, className = "", ...inputProps }) {
         {...inputProps}
         className="px-4 py-2.5 rounded-full bg-cream shadow-soft focus:shadow-soft-lg outline-none transition-shadow text-ink"
       />
+    </label>
+  );
+}
+
+function SelectField({ label, className = "", children, ...selectProps }) {
+  return (
+    <label className={`flex flex-col gap-1.5 text-sm ${className}`}>
+      <span className="font-medium text-ink-soft">{label}</span>
+      <select
+        {...selectProps}
+        className="px-4 py-2.5 rounded-full bg-cream shadow-soft focus:shadow-soft-lg outline-none transition-shadow text-ink cursor-pointer disabled:opacity-60"
+      >
+        {children}
+      </select>
     </label>
   );
 }

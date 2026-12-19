@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Leaf, Truck, Users, Heart, ArrowRight, Sparkles, Star, ShieldCheck } from "lucide-react";
-import { getContent, DEFAULT_CONTENT } from "../services/contentService";
+import { Leaf, Truck, Users, Heart, ArrowRight, Sparkles, Star, ShieldCheck, Loader2 } from "lucide-react";
+import { DEFAULT_CONTENT } from "../services/contentService";
+import { useCmsContent } from "../hooks/useCmsContent";
 
 const iconMap = {
   Leaf,
@@ -14,28 +14,15 @@ const iconMap = {
 };
 
 export default function About() {
-  const [content, setContent] = useState(DEFAULT_CONTENT.about);
+  const { content, loading } = useCmsContent("about");
 
-  useEffect(() => {
-    let cancelled = false;
-    getContent("about").then((res) => {
-      if (!cancelled && res) {
-        setContent((prev) => ({ ...prev, ...res }));
-      }
-    });
-
-    const handleContentUpdate = (e) => {
-      if (e.detail?.key === "about" && e.detail.data) {
-        setContent((prev) => ({ ...prev, ...e.detail.data }));
-      }
-    };
-
-    window.addEventListener("daalbhat:content-updated", handleContentUpdate);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("daalbhat:content-updated", handleContentUpdate);
-    };
-  }, []);
+  if (loading) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-24 flex justify-center">
+        <Loader2 size={28} className="text-basil-600 animate-spin" />
+      </div>
+    );
+  }
 
   const values = content.values || DEFAULT_CONTENT.about.values;
 
@@ -92,4 +79,3 @@ export default function About() {
     </div>
   );
 }
-

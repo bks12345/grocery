@@ -25,7 +25,7 @@ export default function MegaMenu({ onNavigate }) {
               {(cat.subcategories || []).map((sub) => (
                 <li key={sub}>
                   <Link
-                    to={`/shop?category=${cat.id}&search=${encodeURIComponent(sub)}`}
+                    to={`/shop?category=${cat.id}&subcategory=${encodeURIComponent(sub)}`}
                     onClick={onNavigate}
                     className="text-sm text-ink-soft hover:text-basil-600 transition-colors"
                   >

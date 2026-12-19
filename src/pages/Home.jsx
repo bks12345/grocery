@@ -2,9 +2,9 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Users, Tags, BadgePercent, Sparkles, Star } from "lucide-react";
 import * as productService from "../services/productService";
 import * as categoryService from "../services/categoryService";
-import { getContent, DEFAULT_CONTENT } from "../services/contentService";
+import { DEFAULT_CONTENT } from "../services/contentService";
 import { useAsync } from "../hooks/useAsync";
-import { useEffect, useState } from "react";
+import { useCmsContent } from "../hooks/useCmsContent";
 import { getCategoryImage, getCategoryImageFallback } from "../data/images";
 import ProductCard from "../components/ui/ProductCard";
 import FestivalSale from "../components/ui/FestivalSale";
@@ -40,7 +40,7 @@ const offerButtons = [
   },
   {
     icon: Sparkles,
-    label: "Festival Sale",
+    label: "Offers",
     to: "/offers",
     iconBg: "bg-mango-100",
     iconColor: "text-mango-600",
@@ -55,28 +55,11 @@ const offerButtons = [
 ];
 
 export default function Home() {
-  const [heroSlides, setHeroSlides] = useState(defaultHeroSlides);
-
-  useEffect(() => {
-    let cancelled = false;
-    getContent("hero").then((res) => {
-      if (!cancelled && res?.slides && Array.isArray(res.slides) && res.slides.length > 0) {
-        setHeroSlides(res.slides);
-      }
-    });
-
-    const handleContentUpdate = (e) => {
-      if (e.detail?.key === "hero" && e.detail.data?.slides) {
-        setHeroSlides(e.detail.data.slides);
-      }
-    };
-
-    window.addEventListener("daalbhat:content-updated", handleContentUpdate);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("daalbhat:content-updated", handleContentUpdate);
-    };
-  }, []);
+  const { content: heroContent, loading: heroLoading } = useCmsContent("hero");
+  const heroSlides =
+    heroContent?.slides && Array.isArray(heroContent.slides) && heroContent.slides.length > 0
+      ? heroContent.slides
+      : defaultHeroSlides;
 
   const { data: categories, loading: categoriesLoading } = useAsync(
     () => categoryService.getCategories(),
@@ -106,7 +89,26 @@ export default function Home() {
   return (
     <div>
       {/* Hero */}
-      <HeroSlider slides={heroSlides} />
+      {heroLoading ? (
+        <section className="relative bg-gradient-to-br from-basil-900 via-basil-900 to-basil-700 h-[460px] sm:h-[500px] lg:h-[480px] overflow-hidden">
+          <div className="h-full flex items-center px-6 sm:px-10 lg:px-14">
+            <div className="max-w-lg w-full rounded-3xl p-6 sm:p-8 space-y-4">
+              <div className="h-7 w-40 rounded-full skeleton-shimmer-dark" />
+              <div className="h-9 w-full rounded-2xl skeleton-shimmer-dark" />
+              <div className="h-9 w-3/4 rounded-2xl skeleton-shimmer-dark" />
+              <div className="h-4 w-5/6 rounded-full skeleton-shimmer-dark" />
+              <div className="flex gap-3 pt-2">
+                <div className="h-11 w-32 rounded-full skeleton-shimmer-dark" />
+                <div className="h-11 w-36 rounded-full skeleton-shimmer-dark" />
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <div className="animate-smooth-in">
+          <HeroSlider slides={heroSlides} />
+        </div>
+      )}
 
       {/* Offer shortcuts */}
       <section className="bg-white">
@@ -192,6 +194,7 @@ export default function Home() {
       </ScrollReveal>
 
       {/* Bulk deals — highlighted per spec */}
+      <ScrollReveal>
       <section className="relative bg-gradient-to-br from-basil-900 via-basil-900 to-basil-700 overflow-hidden">
         {/* Decorative glow shapes */}
         <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-mango-400/10 blur-3xl" />
@@ -219,9 +222,9 @@ export default function Home() {
           </div>
 
           {bulkLoading || !bulkProducts ? (
-            <ProductGridSkeleton count={4} />
+            <ProductGridSkeleton count={5} />
           ) : (
-            <>
+            <div className="animate-smooth-in">
               {/* Mobile: horizontal scroll-snap slider */}
               <div className="sm:hidden -mx-4 px-4 flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 no-scrollbar">
                 {bulkProducts.map((product) => (
@@ -237,10 +240,11 @@ export default function Home() {
                   <ProductCard key={product.id} product={product} />
                 ))}
               </div>
-            </>
+            </div>
           )}
         </div>
       </section>
+      </ScrollReveal>
 
       {/* Combo deals */}
       <ScrollReveal>
@@ -303,7 +307,7 @@ export default function Home() {
         {featuredLoading || !featured ? (
           <ProductGridSkeleton count={10} />
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-5 animate-smooth-in">
             {featured.slice(0, 10).map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
@@ -347,6 +351,7 @@ export default function Home() {
       </ScrollReveal>
 
       {/* Best sellers */}
+      <ScrollReveal>
       <section className="bg-gradient-to-b from-mango-100/50 to-mango-100/20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
           <div className="flex items-end justify-between mb-8">
@@ -365,9 +370,9 @@ export default function Home() {
           </div>
 
           {bestSellersLoading || !bestSellers ? (
-            <ProductGridSkeleton count={4} />
+            <ProductGridSkeleton count={5} />
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-5 animate-smooth-in">
               {bestSellers.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
@@ -375,6 +380,7 @@ export default function Home() {
           )}
         </div>
       </section>
+      </ScrollReveal>
     </div>
   );
 }

@@ -1,37 +1,24 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Phone, Mail, MapPin, Clock, Loader2, CheckCircle2 } from "lucide-react";
 import { collection, addDoc } from "firebase/firestore";
 import { db } from "../firebase/config";
-import { getContent, DEFAULT_CONTENT } from "../services/contentService";
+import { useCmsContent } from "../hooks/useCmsContent";
 
 const initialForm = { name: "", email: "", subject: "", message: "" };
 
 export default function Contact() {
-  const [content, setContent] = useState(DEFAULT_CONTENT.contact);
+  const { content, loading } = useCmsContent("contact");
   const [form, setForm] = useState(initialForm);
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    getContent("contact").then((res) => {
-      if (!cancelled && res) {
-        setContent((prev) => ({ ...prev, ...res }));
-      }
-    });
-
-    const handleContentUpdate = (e) => {
-      if (e.detail?.key === "contact" && e.detail.data) {
-        setContent((prev) => ({ ...prev, ...e.detail.data }));
-      }
-    };
-
-    window.addEventListener("daalbhat:content-updated", handleContentUpdate);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("daalbhat:content-updated", handleContentUpdate);
-    };
-  }, []);
+  if (loading) {
+    return (
+      <div className="max-w-6xl mx-auto px-4 py-24 flex justify-center">
+        <Loader2 size={28} className="text-basil-600 animate-spin" />
+      </div>
+    );
+  }
 
   const contactDetails = [
     { icon: Phone, label: "Phone", value: content.phone || "+91 98765 43210" },
@@ -86,16 +73,18 @@ export default function Contact() {
           ))}
 
           {/* Map */}
-          <div className="card-elevated rounded-2xl overflow-hidden h-48 bg-basil-50">
-            <iframe
-              src={content.mapEmbedUrl || "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d424141.6978944982!2d150.93197474999997!3d-33.84824395!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x6b129838f39a743f%3A0x3017d681632a850!2sSydney%20NSW%2C%20Australia!5e0!3m2!1sen!2snp!4v1784896782864!5m2!1sen!2snp"}
-              className="block w-full h-full border-0"
-              allowFullScreen=""
-              loading="lazy"
-              referrerPolicy="strict-origin-when-cross-origin"
-              title="Store location map"
-            ></iframe>
-          </div>
+          {content.mapEmbedUrl && (
+            <div className="card-elevated rounded-2xl overflow-hidden h-48 bg-basil-50">
+              <iframe
+                src={content.mapEmbedUrl}
+                className="block w-full h-full border-0"
+                allowFullScreen=""
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+                title="Store location map"
+              ></iframe>
+            </div>
+          )}
         </div>
 
         {/* Contact form */}

@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { Truck, Clock, Megaphone, Loader2, Info, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { getDeliveryZones } from "../services/deliveryService";
-import { getContent, DEFAULT_CONTENT } from "../services/contentService";
+import { DEFAULT_CONTENT } from "../services/contentService";
+import { useCmsContent } from "../hooks/useCmsContent";
 
 const noticeIconMap = {
   Clock,
@@ -14,8 +15,8 @@ const noticeIconMap = {
 
 export default function DeliveryInformation() {
   const [zones, setZones] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [content, setContent] = useState(DEFAULT_CONTENT["delivery-information"]);
+  const [zonesLoading, setZonesLoading] = useState(true);
+  const { content, loading: contentLoading } = useCmsContent("delivery-information");
 
   useEffect(() => {
     let cancelled = false;
@@ -26,27 +27,21 @@ export default function DeliveryInformation() {
       })
       .catch((err) => console.error("Error loading delivery zones:", err))
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setZonesLoading(false);
       });
 
-    getContent("delivery-information").then((res) => {
-      if (!cancelled && res) {
-        setContent((prev) => ({ ...prev, ...res }));
-      }
-    });
-
-    const handleContentUpdate = (e) => {
-      if (e.detail?.key === "delivery-information" && e.detail.data) {
-        setContent((prev) => ({ ...prev, ...e.detail.data }));
-      }
-    };
-
-    window.addEventListener("daalbhat:content-updated", handleContentUpdate);
     return () => {
       cancelled = true;
-      window.removeEventListener("daalbhat:content-updated", handleContentUpdate);
     };
   }, []);
+
+  if (contentLoading) {
+    return (
+      <div className="max-w-6xl mx-auto px-4 py-24 flex justify-center">
+        <Loader2 size={28} className="text-basil-600 animate-spin" />
+      </div>
+    );
+  }
 
   const notices = content.notices || DEFAULT_CONTENT["delivery-information"].notices;
 
@@ -64,7 +59,7 @@ export default function DeliveryInformation() {
       {/* Zone table */}
       <div className="card-elevated rounded-2xl sm:rounded-3xl mt-8 sm:mt-10 overflow-hidden">
         <div className="overflow-x-auto">
-          {loading ? (
+          {zonesLoading ? (
             <div className="p-12 flex justify-center items-center text-ink-soft">
               <Loader2 className="animate-spin text-basil-600 mr-2" size={20} />
               Loading delivery zones...
@@ -161,4 +156,3 @@ export default function DeliveryInformation() {
     </div>
   );
 }
-

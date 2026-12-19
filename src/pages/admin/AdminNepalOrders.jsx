@@ -14,22 +14,36 @@ import {
   Mail,
   MessageCircle,
   FileText,
-  Clock,
+  CheckCircle2,
+  XCircle,
   Send,
   Power,
 } from "lucide-react";
 import * as nepalOrderService from "../../services/nepalOrderService";
 import { useStoreFeatures } from "../../hooks/useStoreFeatures";
 
-const statusOptions = ["pending", "confirmed", "shipped", "delivered", "cancelled"];
+const statusOptions = [
+  { value: "approved", label: "Approved" },
+  { value: "not_approved", label: "Not Approved" },
+];
+
+const statusLabels = {
+  approved: "Approved",
+  not_approved: "Not Approved",
+};
 
 const statusStyles = {
-  pending: "bg-mango-100 text-mango-700 border-mango-300",
-  confirmed: "bg-basil-50 text-basil-700 border-basil-200",
-  shipped: "bg-sky-100 text-sky-700 border-sky-300",
-  delivered: "bg-basil-600 text-white border-basil-600",
-  cancelled: "bg-tomato-100 text-tomato-600 border-tomato-200",
+  approved: "bg-basil-50 text-basil-700 border-basil-200",
+  not_approved: "bg-tomato-100 text-tomato-600 border-tomato-200",
 };
+
+function normalizeNepalStatus(rawStatus) {
+  const s = (rawStatus || "").toLowerCase();
+  if (s === "approved" || s === "confirmed" || s === "shipped" || s === "delivered") {
+    return "approved";
+  }
+  return "not_approved";
+}
 
 export default function AdminNepalOrders() {
   const [orders, setOrders] = useState(null);
@@ -87,9 +101,10 @@ export default function AdminNepalOrders() {
     try {
       const updatedOrder = await nepalOrderService.updateNepalOrderStatus(orderIdOrDocId, newStatus);
       const customerEmail = updatedOrder?.senderEmail || updatedOrder?.email || "customer";
+      const label = statusLabels[newStatus] || newStatus;
 
       setStatusFeedback(
-        `Nepal Order status updated to ${newStatus.toUpperCase()} and notification email sent to ${customerEmail}!`
+        `Nepal Order status updated to ${label.toUpperCase()} and notification email sent to ${customerEmail}!`
       );
       setTimeout(() => setStatusFeedback(null), 5000);
 
@@ -135,14 +150,14 @@ export default function AdminNepalOrders() {
   const filtered = (orders || []).filter((o) => {
     const orderKey = `${o.orderId || o.id || ""} ${o.senderName || ""} ${o.recipientName || ""} ${o.senderPhone || ""} ${o.senderEmail || ""} ${o.recipientAddress || ""}`.toLowerCase();
     const matchesSearch = orderKey.includes(search.toLowerCase());
+    const normalizedStatus = normalizeNepalStatus(o.status);
     const matchesStatus =
-      activeStatusFilter === "all" || (o.status || "pending").toLowerCase() === activeStatusFilter;
+      activeStatusFilter === "all" || normalizedStatus === activeStatusFilter;
     return matchesSearch && matchesStatus;
   });
 
-  const pendingCount = (orders || []).filter((o) => (o.status || "pending").toLowerCase() === "pending").length;
-  const confirmedCount = (orders || []).filter((o) => (o.status || "").toLowerCase() === "confirmed").length;
-  const deliveredCount = (orders || []).filter((o) => (o.status || "").toLowerCase() === "delivered").length;
+  const approvedCount = (orders || []).filter((o) => normalizeNepalStatus(o.status) === "approved").length;
+  const notApprovedCount = (orders || []).filter((o) => normalizeNepalStatus(o.status) === "not_approved").length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -212,7 +227,7 @@ export default function AdminNepalOrders() {
       </div>
 
       {/* Quick Summary Pill Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <button
           onClick={() => setActiveStatusFilter("all")}
           className={`card-elevated rounded-2xl p-4 text-left transition-all border ${
@@ -228,46 +243,34 @@ export default function AdminNepalOrders() {
         </button>
 
         <button
-          onClick={() => setActiveStatusFilter("pending")}
+          onClick={() => setActiveStatusFilter("approved")}
           className={`card-elevated rounded-2xl p-4 text-left transition-all border ${
-            activeStatusFilter === "pending"
-              ? "bg-mango-50 border-mango-300 ring-2 ring-mango-500/20"
-              : "border-transparent hover:border-mango-100"
-          }`}
-        >
-          <span className="text-xs text-mango-700 block font-medium flex items-center gap-1">
-            <Clock size={13} /> Pending Review
-          </span>
-          <span className="font-display text-2xl font-bold text-mango-600 mt-1 block">
-            {pendingCount}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveStatusFilter("confirmed")}
-          className={`card-elevated rounded-2xl p-4 text-left transition-all border ${
-            activeStatusFilter === "confirmed"
-              ? "bg-sky-50 border-sky-300 ring-2 ring-sky-500/20"
-              : "border-transparent hover:border-sky-100"
-          }`}
-        >
-          <span className="text-xs text-sky-700 block font-medium">Confirmed / In Sourcing</span>
-          <span className="font-display text-2xl font-bold text-sky-600 mt-1 block">
-            {confirmedCount}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveStatusFilter("delivered")}
-          className={`card-elevated rounded-2xl p-4 text-left transition-all border ${
-            activeStatusFilter === "delivered"
+            activeStatusFilter === "approved"
               ? "bg-basil-50 border-basil-300 ring-2 ring-basil-500/20"
               : "border-transparent hover:border-basil-100"
           }`}
         >
-          <span className="text-xs text-basil-700 block font-medium">Delivered</span>
+          <span className="text-xs text-basil-700 block font-medium flex items-center gap-1">
+            <CheckCircle2 size={13} /> Approved
+          </span>
           <span className="font-display text-2xl font-bold text-basil-600 mt-1 block">
-            {deliveredCount}
+            {approvedCount}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveStatusFilter("not_approved")}
+          className={`card-elevated rounded-2xl p-4 text-left transition-all border ${
+            activeStatusFilter === "not_approved"
+              ? "bg-tomato-50 border-tomato-300 ring-2 ring-tomato-500/20"
+              : "border-transparent hover:border-tomato-100"
+          }`}
+        >
+          <span className="text-xs text-tomato-600 block font-medium flex items-center gap-1">
+            <XCircle size={13} /> Not Approved
+          </span>
+          <span className="font-display text-2xl font-bold text-tomato-600 mt-1 block">
+            {notApprovedCount}
           </span>
         </button>
       </div>
@@ -286,17 +289,17 @@ export default function AdminNepalOrders() {
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-          {["all", ...statusOptions].map((status) => (
+          {[{ value: "all", label: "All" }, ...statusOptions].map((opt) => (
             <button
-              key={status}
-              onClick={() => setActiveStatusFilter(status)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold capitalize whitespace-nowrap transition-all ${
-                activeStatusFilter === status
+              key={opt.value}
+              onClick={() => setActiveStatusFilter(opt.value)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                activeStatusFilter === opt.value
                   ? "bg-basil-600 text-white shadow-soft"
                   : "bg-white text-ink-soft hover:bg-basil-50"
               }`}
             >
-              {status}
+              {opt.label}
             </button>
           ))}
         </div>
@@ -349,7 +352,7 @@ export default function AdminNepalOrders() {
                   const phone = order.senderPhone || order.recipientPhone || "";
                   const email = order.senderEmail || order.email || "";
                   const items = Array.isArray(order.items) ? order.items : [];
-                  const status = (order.status || "pending").toLowerCase();
+                  const status = normalizeNepalStatus(order.status);
                   const isExpanded = expandedId === id;
 
                   return (
@@ -403,13 +406,13 @@ export default function AdminNepalOrders() {
                               value={status}
                               onChange={(e) => handleStatusChange(id, e.target.value)}
                               disabled={updatingId === id}
-                              className={`text-xs font-semibold px-3 py-1.5 rounded-full outline-none capitalize cursor-pointer border ${
-                                statusStyles[status] || "bg-basil-50 text-basil-700"
+                              className={`text-xs font-semibold px-3 py-1.5 rounded-full outline-none cursor-pointer border ${
+                                statusStyles[status] || "bg-tomato-100 text-tomato-600 border-tomato-200"
                               }`}
                             >
-                              {statusOptions.map((s) => (
-                                <option key={s} value={s} className="bg-white text-ink capitalize">
-                                  {s}
+                              {statusOptions.map((opt) => (
+                                <option key={opt.value} value={opt.value} className="bg-white text-ink">
+                                  {opt.label}
                                 </option>
                               ))}
                             </select>

@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   addDoc,
   updateDoc,
@@ -12,7 +13,11 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase/config";
 import { getProductById } from "./productService";
-import { sendOrderConfirmationEmail } from "./mailService";
+import {
+  sendOrderConfirmationEmail,
+  sendAdminNewOrderEmail,
+  sendOrderCancelledEmail,
+} from "./mailService";
 
 const ORDERS_KEY = "daalbhat_mock_orders";
 
@@ -105,9 +110,14 @@ export async function placeOrder(orderData, userId = null) {
     saveStoredOrders(orders);
   }
 
-  // Trigger order confirmation email notification
+  // Trigger order confirmation email notification to customer
   sendOrderConfirmationEmail(placed).catch((e) =>
     console.warn("[orderService] Order confirmation email error:", e.message)
+  );
+
+  // Trigger new order alert email to configured store admin email
+  sendAdminNewOrderEmail(placed).catch((e) =>
+    console.warn("[orderService] Admin new order email error:", e.message)
   );
 
   return placed;
@@ -154,6 +164,85 @@ export async function getOrder(orderId) {
 
   const orders = getStoredOrders();
   return orders.find((o) => o.orderId === orderId) || null;
+}
+
+export async function cancelOrder(orderId, cancelReason = "", { docId = null, userId = null } = {}) {
+  const now = new Date().toISOString();
+  const cleanReason = String(cancelReason || "").trim().slice(0, 500);
+  const cancelPatch = {
+    status: "cancelled",
+    cancelledAt: now,
+    cancelledBy: "customer",
+    cancelReason: cleanReason,
+    updatedAt: now,
+  };
+
+  let cancelledOrder = null;
+
+  try {
+    let targetRef = null;
+    let existing = null;
+
+    if (docId) {
+      const ref = doc(db, "orders", String(docId));
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        targetRef = ref;
+        existing = snap.data();
+      }
+    }
+
+    if (!targetRef) {
+      const q = userId
+        ? query(
+            collection(db, "orders"),
+            where("userId", "==", userId),
+            where("orderId", "==", orderId)
+          )
+        : query(collection(db, "orders"), where("orderId", "==", orderId));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        targetRef = doc(db, "orders", snap.docs[0].id);
+        existing = snap.docs[0].data();
+      }
+    }
+
+    if (targetRef && existing) {
+      const currentStatus = (existing.status || "confirmed").toLowerCase();
+      if (currentStatus !== "pending" && currentStatus !== "confirmed") {
+        throw new Error(`Orders with status "${currentStatus}" cannot be cancelled.`);
+      }
+      await updateDoc(targetRef, cancelPatch);
+      cancelledOrder = { id: targetRef.id, ...existing, ...cancelPatch };
+    }
+  } catch (err) {
+    if (err.message?.includes("cannot be cancelled")) {
+      throw err;
+    }
+    console.warn("[orderService] Firestore cancelOrder failed, using fallback:", err.message);
+  }
+
+  // Keep local fallback in sync
+  const orders = getStoredOrders();
+  const localOrder = orders.find((o) => o.orderId === orderId);
+  if (localOrder) {
+    Object.assign(localOrder, cancelPatch);
+    saveStoredOrders(orders);
+    if (!cancelledOrder) {
+      cancelledOrder = { ...localOrder };
+    }
+  }
+
+  if (!cancelledOrder) {
+    throw new Error("Order could not be found or cancelled. Please try again.");
+  }
+
+  // Dispatch cancellation confirmation email (customer + admin alert)
+  sendOrderCancelledEmail(cancelledOrder, cleanReason).catch((e) =>
+    console.warn("[orderService] Order cancellation email error:", e.message)
+  );
+
+  return cancelledOrder;
 }
 
 // ---- Admin: order management ----

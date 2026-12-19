@@ -281,9 +281,34 @@ export const DEFAULT_CONTENT = {
       },
     ],
   },
+  "order-confirmation": {
+    heading: "Order placed!",
+    messageTemplate:
+      "Thanks for shopping with us — a confirmation has been sent for order #{{orderId}}.",
+    extraNote: "",
+    orderNumberLabel: "Order number",
+    itemsLabel: "Items",
+    paymentMethodLabel: "Payment method",
+    totalPaidLabel: "Total paid",
+    estimatedDeliveryLabel: "Estimated delivery:",
+    codLabel: "Cash on Delivery",
+    primaryCtaLabel: "Continue Shopping",
+    primaryCtaLink: "/shop",
+    secondaryCtaLabel: "Back to Home",
+    secondaryCtaLink: "/",
+  },
 };
 
 const STORAGE_KEY_PREFIX = "daalbhat_cms_";
+const memoryCache = new Map();
+
+/**
+ * Returns CMS content already fetched from Firestore during this page session,
+ * or `null` if it hasn't been loaded from Firestore yet.
+ */
+export function getMemoryCachedContent(key) {
+  return memoryCache.get(key) || null;
+}
 
 function getLocalContent(key) {
   try {
@@ -320,11 +345,15 @@ export async function getContent(key) {
 
     if (snap.exists()) {
       const remoteData = snap.data();
+      memoryCache.set(key, remoteData);
       setLocalContent(key, remoteData);
       return remoteData;
     }
 
     // Return in-memory fallback without auto-seeding to Firestore
+    if (fallback) {
+      memoryCache.set(key, fallback);
+    }
     return fallback;
   } catch (err) {
     console.warn(`[contentService] Firestore get failed for ${key}, using fallback:`, err.message);
@@ -348,6 +377,7 @@ export async function updateContent(key, data) {
     console.warn(`[contentService] Firestore write failed for ${key}:`, err.message);
   }
 
+  memoryCache.set(key, payload);
   setLocalContent(key, payload);
 
   // Broadcast event for active UI subscribers
@@ -378,6 +408,7 @@ export function getAllContentKeys() {
   return [
     { key: "hero", label: "Hero Slider", category: "Home & Layout", icon: "Sparkles" },
     { key: "footer", label: "Footer & Contact", category: "Home & Layout", icon: "Layout" },
+    { key: "order-confirmation", label: "Order Confirmation", category: "Storefront & Checkout", icon: "CheckCircle2" },
     { key: "about", label: "About Us", category: "General Pages", icon: "Info" },
     { key: "contact", label: "Contact Us", category: "General Pages", icon: "Phone" },
     { key: "faq", label: "FAQ", category: "General Pages", icon: "HelpCircle" },

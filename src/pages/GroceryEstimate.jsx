@@ -65,18 +65,16 @@ export default function GroceryEstimate() {
           return !estimateProductIds.has(pId) && !estimateNames.has(pName);
         });
 
-        // Prioritize featured, best sellers, high ratings, and half-price/sale deals
+        // Prioritize featured, best sellers, and half-price/sale deals
         const sorted = candidates.sort((a, b) => {
           const scoreA =
             (a.isFeatured || a.featured ? 4 : 0) +
             (a.isBestSeller || a.bestSeller ? 3 : 0) +
-            (a.isHalfPrice || a.oldPrice ? 2 : 0) +
-            (Number(a.rating) || 0);
+            (a.isHalfPrice || a.oldPrice ? 2 : 0);
           const scoreB =
             (b.isFeatured || b.featured ? 4 : 0) +
             (b.isBestSeller || b.bestSeller ? 3 : 0) +
-            (b.isHalfPrice || b.oldPrice ? 2 : 0) +
-            (Number(b.rating) || 0);
+            (b.isHalfPrice || b.oldPrice ? 2 : 0);
           return scoreB - scoreA;
         });
 

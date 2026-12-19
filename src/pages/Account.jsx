@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   User,
   Package,
@@ -11,6 +11,9 @@ import {
   ChevronUp,
   MapPin,
   ShieldCheck,
+  XCircle,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 import { auth } from "../firebase/config";
 import { useAuth } from "../context/AuthContext";
@@ -26,7 +29,23 @@ const tabs = [
 export default function Account() {
   const { user, loading, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("profile");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState(
+    tabs.some((t) => t.id === initialTab) ? initialTab : "profile"
+  );
+
+  useEffect(() => {
+    const paramTab = searchParams.get("tab");
+    if (paramTab && tabs.some((t) => t.id === paramTab)) {
+      setActiveTab(paramTab);
+    }
+  }, [searchParams]);
+
+  const handleSelectTab = (tabId) => {
+    setActiveTab(tabId);
+    setSearchParams(tabId === "profile" ? {} : { tab: tabId }, { replace: true });
+  };
 
   useEffect(() => {
     if (!loading && !isAuthenticated) {
@@ -65,7 +84,7 @@ export default function Account() {
           {tabs.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleSelectTab(tab.id)}
               className={`flex items-center gap-2.5 px-4 py-2.5 rounded-2xl text-sm font-medium whitespace-nowrap transition-colors ${
                 activeTab === tab.id
                   ? "bg-basil-50 text-basil-700"
@@ -168,10 +187,22 @@ const orderStatusStyles = {
   cancelled: "bg-tomato-100 text-tomato-600 border-tomato-200",
 };
 
+const CANCEL_REASON_PRESETS = [
+  "Ordered by mistake",
+  "Changed my mind",
+  "Need to update delivery address or items",
+  "Delivery time is too long",
+];
+
 function OrdersTab({ userId }) {
   const [orders, setOrders] = useState(null);
   const [loading, setLoading] = useState(true);
   const [expandedOrders, setExpandedOrders] = useState({});
+  const [cancellingTarget, setCancellingTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [submittingCancel, setSubmittingCancel] = useState(false);
+  const [cancelError, setCancelError] = useState(null);
+  const [cancelNotice, setCancelNotice] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -191,6 +222,40 @@ function OrdersTab({ userId }) {
       ...prev,
       [orderId]: !prev[orderId],
     }));
+  };
+
+  const openCancelModal = (order) => {
+    setCancellingTarget(order);
+    setCancelReason("");
+    setCancelError(null);
+  };
+
+  const handleConfirmCancel = async (e) => {
+    e.preventDefault();
+    if (!cancellingTarget) return;
+    setSubmittingCancel(true);
+    setCancelError(null);
+    try {
+      const updated = await orderService.cancelOrder(cancellingTarget.orderId, cancelReason, {
+        docId: cancellingTarget.id,
+        userId,
+      });
+      setOrders((prev) =>
+        (prev || []).map((o) =>
+          o.orderId === cancellingTarget.orderId ? { ...o, ...updated, status: "cancelled" } : o
+        )
+      );
+      setCancelNotice(
+        `Order #${cancellingTarget.orderId} has been cancelled and a confirmation email has been sent.`
+      );
+      setTimeout(() => setCancelNotice(null), 6000);
+      setCancellingTarget(null);
+      setCancelReason("");
+    } catch (err) {
+      setCancelError(err.message || "Could not cancel this order. Please contact support.");
+    } finally {
+      setSubmittingCancel(false);
+    }
   };
 
   if (loading) {
@@ -217,10 +282,18 @@ function OrdersTab({ userId }) {
 
   return (
     <div className="flex flex-col gap-5">
+      {cancelNotice && (
+        <div className="bg-basil-50 border border-basil-200 text-basil-800 px-4 py-3 rounded-2xl text-sm flex items-center gap-2.5 shadow-soft">
+          <CheckCircle2 size={18} className="text-basil-600 shrink-0" />
+          <span>{cancelNotice}</span>
+        </div>
+      )}
+
       {orders.map((order) => {
         const isExpanded = expandedOrders[order.orderId] !== false; // Default expanded so items are always visible!
         const items = order.items || [];
         const status = (order.status || "confirmed").toLowerCase();
+        const canCancel = status === "pending" || status === "confirmed";
 
         return (
           <div
@@ -334,9 +407,15 @@ function OrdersTab({ userId }) {
                     </p>
                     <p>{order.address?.addressLine || ""}</p>
                     <p>
-                      {order.address?.city || ""}{" "}
-                      {order.address?.pincode ? `, ${order.address.pincode}` : ""}
+                      {[order.address?.city, order.address?.state, order.address?.pincode]
+                        .filter(Boolean)
+                        .join(", ")}
                     </p>
+                    {status === "cancelled" && order.cancelReason && (
+                      <p className="mt-2 text-tomato-600 font-medium">
+                        Cancellation reason: {order.cancelReason}
+                      </p>
+                    )}
                   </div>
 
                   <div className="sm:text-right space-y-1">
@@ -368,11 +447,111 @@ function OrdersTab({ userId }) {
                     </p>
                   </div>
                 </div>
+
+                {canCancel && (
+                  <div className="pt-2 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => openCancelModal(order)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-tomato-50 text-tomato-600 hover:bg-tomato-100 border border-tomato-200 transition-colors"
+                    >
+                      <XCircle size={14} /> Cancel Order
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
         );
       })}
+
+      {/* Cancel Order Confirmation Modal */}
+      {cancellingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl shadow-elevated w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between p-5 border-b border-basil-50">
+              <div className="flex items-center gap-2 text-tomato-600 font-semibold">
+                <AlertTriangle size={19} />
+                Cancel Order #{cancellingTarget.orderId}
+              </div>
+              <button
+                type="button"
+                onClick={() => !submittingCancel && setCancellingTarget(null)}
+                className="p-1 text-ink-soft hover:bg-basil-50 rounded-full transition-colors"
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmCancel} className="p-6 flex flex-col gap-4">
+              <p className="text-sm text-ink-soft leading-relaxed">
+                Are you sure you want to cancel order{" "}
+                <strong className="text-ink">#{cancellingTarget.orderId}</strong> ($
+                {Number(cancellingTarget.total || 0).toFixed(2)})? A cancellation confirmation email
+                will be sent to you.
+              </p>
+
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">
+                  Reason for cancellation (Optional)
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {CANCEL_REASON_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setCancelReason(preset)}
+                      className={`text-xs px-3 py-1 rounded-full border transition-colors ${
+                        cancelReason === preset
+                          ? "bg-tomato-500 text-white border-tomato-500"
+                          : "bg-cream text-ink-soft border-basil-100 hover:bg-tomato-50 hover:text-tomato-600"
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Add an optional note..."
+                  className="w-full px-4 py-2.5 rounded-2xl bg-cream border border-basil-100 focus:bg-white focus:border-tomato-300 outline-none text-sm text-ink resize-none"
+                />
+              </div>
+
+              {cancelError && (
+                <p className="text-xs text-tomato-600 font-medium">{cancelError}</p>
+              )}
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={submittingCancel}
+                  onClick={() => setCancellingTarget(null)}
+                  className="px-5 py-2.5 rounded-full text-sm font-medium text-ink-soft hover:bg-basil-50 transition-colors"
+                >
+                  Keep Order
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingCancel}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-tomato-500 text-white hover:bg-tomato-600 hover:shadow-glow disabled:opacity-60 transition-all"
+                >
+                  {submittingCancel ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <XCircle size={15} />
+                  )}
+                  Confirm Cancellation
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

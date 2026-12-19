@@ -1,4 +1,4 @@
-import { Heart, Star, ArrowRight } from "lucide-react";
+import { Heart, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import PriceTag from "./PriceTag";
 import SafeImage from "./SafeImage";
@@ -78,12 +78,6 @@ export default function ProductCard({ product }) {
             {product.name}
           </h3>
         </Link>
-
-        <div className="flex items-center gap-1 text-xs text-ink-soft">
-          <Star size={13} className="fill-mango-400 text-mango-400" />
-          <span>{product.rating}</span>
-          <span className="text-ink-soft/50">({product.reviewsCount})</span>
-        </div>
 
         <p className="text-xs text-ink-soft/70">{product.weight}</p>
 

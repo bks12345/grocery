@@ -1,30 +1,18 @@
-import { useState, useEffect } from "react";
+import { Loader2 } from "lucide-react";
 import LegalPage, { LegalSection } from "../components/layout/LegalPage";
-import { getContent, DEFAULT_CONTENT } from "../services/contentService";
+import { DEFAULT_CONTENT } from "../services/contentService";
+import { useCmsContent } from "../hooks/useCmsContent";
 
 export default function Terms() {
-  const [content, setContent] = useState(DEFAULT_CONTENT.terms);
+  const { content, loading } = useCmsContent("terms");
 
-  useEffect(() => {
-    let cancelled = false;
-    getContent("terms").then((res) => {
-      if (!cancelled && res) {
-        setContent((prev) => ({ ...prev, ...res }));
-      }
-    });
-
-    const handleContentUpdate = (e) => {
-      if (e.detail?.key === "terms" && e.detail.data) {
-        setContent((prev) => ({ ...prev, ...e.detail.data }));
-      }
-    };
-
-    window.addEventListener("daalbhat:content-updated", handleContentUpdate);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("daalbhat:content-updated", handleContentUpdate);
-    };
-  }, []);
+  if (loading) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-24 flex justify-center">
+        <Loader2 size={28} className="text-basil-600 animate-spin" />
+      </div>
+    );
+  }
 
   const sections = content.sections || DEFAULT_CONTENT.terms.sections;
 
@@ -44,4 +32,3 @@ export default function Terms() {
     </LegalPage>
   );
 }
-

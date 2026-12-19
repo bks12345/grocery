@@ -281,7 +281,14 @@ export default function AdminProducts() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-ink-soft">{categoryName(p.category)}</td>
+                      <td className="px-5 py-3 text-ink-soft">
+                        <div>{categoryName(p.category)}</div>
+                        {p.subcategory && (
+                          <span className="inline-block mt-0.5 text-[11px] font-medium bg-basil-50 text-basil-700 px-2 py-0.5 rounded-full">
+                            {p.subcategory}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-5 py-3 text-ink font-medium">
                         <div className="flex items-center gap-1.5">
                           <span className={discount > 0 ? "text-tomato-600 font-bold" : ""}>${p.price}</span>

@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Heart, Minus, Plus, Star, ChevronRight, ChevronLeft, Check, X } from "lucide-react";
+import { Heart, Minus, Plus, ChevronRight, ChevronLeft, Check, X } from "lucide-react";
 import * as productService from "../services/productService";
 import * as categoryService from "../services/categoryService";
 import { getProductImage, getProductImageFallback } from "../data/images";
@@ -266,12 +266,6 @@ export default function ProductDetails() {
           </h1>
 
           <div className="flex items-center gap-2 mt-3 text-sm">
-            <div className="flex items-center gap-1 text-mango-500">
-              <Star size={16} className="fill-mango-400 text-mango-400" />
-              <span className="font-medium text-ink">{product.rating}</span>
-            </div>
-            <span className="text-ink-soft">({product.reviewsCount} reviews)</span>
-            <span className="text-ink-soft/40">•</span>
             <span className={product.inStock ? "text-basil-600 font-medium" : "text-tomato-500 font-medium"}>
               {product.inStock ? "In Stock" : "Out of Stock"}
             </span>

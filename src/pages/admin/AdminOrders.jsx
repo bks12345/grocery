@@ -247,6 +247,14 @@ export default function AdminOrders() {
                                   <p><strong className="text-ink">Delivery Method:</strong> <span className="capitalize">{order.deliveryMethod || "Standard"}</span></p>
                                   <p><strong className="text-ink">Payment Method:</strong> <span className="uppercase">{order.paymentMethod || "COD"}</span></p>
                                 </div>
+                                {order.status === "cancelled" && (order.cancelReason || order.cancelledBy) && (
+                                  <div className="mt-4 p-3 rounded-xl bg-tomato-50 border border-tomato-100 text-xs text-tomato-700 space-y-1">
+                                    <p className="font-semibold">
+                                      Cancelled {order.cancelledBy === "customer" ? "by Customer" : ""}
+                                    </p>
+                                    {order.cancelReason && <p>Reason: {order.cancelReason}</p>}
+                                  </div>
+                                )}
                               </div>
                             </div>
                             

@@ -3,7 +3,6 @@ import {
   doc,
   getDocs,
   setDoc,
-  updateDoc,
   deleteDoc,
   writeBatch,
 } from "firebase/firestore";
@@ -81,31 +80,36 @@ export async function getAvailableGoatParts() {
 }
 
 /**
- * Updates a specific goat cut (pricePerKg, inStock, stockKg, etc.)
+ * Updates a specific goat cut (pricePerKg, oldPricePerKg, discountPercent, inStock, stockKg, etc.)
  */
 export async function updateGoatPart(id, updates) {
+  const stored = getStoredGoatParts();
+  const existing = stored.find((p) => p.id === id) || {};
+  const payload = {
+    ...existing,
+    ...updates,
+    id,
+    updatedAt: new Date().toISOString(),
+  };
+
   try {
     const docRef = doc(db, "goatParts", id);
-    await updateDoc(docRef, {
-      ...updates,
-      updatedAt: new Date().toISOString(),
-    });
+    // Use setDoc with merge so updates work even if a default cut hasn't been written to Firestore yet
+    await setDoc(docRef, payload, { merge: true });
   } catch (err) {
     console.warn("[goatService] Firestore update failed, using local fallback:", err.message);
   }
 
-  const stored = getStoredGoatParts();
   const index = stored.findIndex((p) => p.id === id);
   if (index !== -1) {
-    stored[index] = { ...stored[index], ...updates, updatedAt: new Date().toISOString() };
+    stored[index] = payload;
     saveStoredGoatParts(stored);
     return stored[index];
   }
 
-  const newPart = { id, ...updates, updatedAt: new Date().toISOString() };
-  stored.push(newPart);
+  stored.push(payload);
   saveStoredGoatParts(stored);
-  return newPart;
+  return payload;
 }
 
 /**
@@ -120,10 +124,15 @@ export async function toggleGoatPartStock(id, inStock) {
  */
 export async function createGoatPart(data) {
   const id = data.id || `g_${Date.now()}`;
+  const discountPercent = Number(data.discountPercent) > 0 ? Math.round(Number(data.discountPercent)) : null;
+  const oldPricePerKg = data.oldPricePerKg ? Number(data.oldPricePerKg) : null;
   const newPart = {
     id,
     name: data.name || "Custom Cut",
     pricePerKg: Number(data.pricePerKg) || 1000,
+    oldPricePerKg,
+    discountPercent,
+    isHalfPrice: discountPercent === 50 || Boolean(data.isHalfPrice),
     defaultUnit: data.defaultUnit || "kg",
     minQty: Number(data.minQty) || 0.5,
     icon: data.icon || "beef",

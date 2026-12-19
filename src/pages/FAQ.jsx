@@ -1,32 +1,20 @@
-import { useState, useEffect } from "react";
-import { ChevronDown } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { getContent, DEFAULT_CONTENT } from "../services/contentService";
+import { DEFAULT_CONTENT } from "../services/contentService";
+import { useCmsContent } from "../hooks/useCmsContent";
 
 export default function FAQ() {
-  const [content, setContent] = useState(DEFAULT_CONTENT.faq);
+  const { content, loading } = useCmsContent("faq");
   const [openIndex, setOpenIndex] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
-    getContent("faq").then((res) => {
-      if (!cancelled && res) {
-        setContent((prev) => ({ ...prev, ...res }));
-      }
-    });
-
-    const handleContentUpdate = (e) => {
-      if (e.detail?.key === "faq" && e.detail.data) {
-        setContent((prev) => ({ ...prev, ...e.detail.data }));
-      }
-    };
-
-    window.addEventListener("daalbhat:content-updated", handleContentUpdate);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("daalbhat:content-updated", handleContentUpdate);
-    };
-  }, []);
+  if (loading) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-24 flex justify-center">
+        <Loader2 size={28} className="text-basil-600 animate-spin" />
+      </div>
+    );
+  }
 
   const faqs = content.items || DEFAULT_CONTENT.faq.items;
 
@@ -73,4 +61,3 @@ export default function FAQ() {
     </div>
   );
 }
-

@@ -49,7 +49,7 @@ export async function createNepalOrder(data) {
     recipientAddress: data.recipientAddress || data.fullAddress || data.address || "",
     items: Array.isArray(data.items) ? data.items.filter((i) => i.name && i.name.trim()) : [],
     notes: data.notes || "",
-    status: data.status || "pending",
+    status: data.status || "not_approved",
     createdAt: new Date().toISOString(),
   };
 

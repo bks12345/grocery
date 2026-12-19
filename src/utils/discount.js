@@ -31,9 +31,9 @@ export function getDiscountPercent(product) {
     return 50;
   }
 
-  // 3. Calculated from oldPrice vs current price
-  const oldPrice = Number(product.oldPrice);
-  const currentPrice = Number(product.price);
+  // 3. Calculated from oldPrice vs current price (supports both product price & goat pricePerKg)
+  const oldPrice = Number(product.oldPrice ?? product.oldPricePerKg);
+  const currentPrice = Number(product.price ?? product.pricePerKg);
 
   if (oldPrice > 0 && currentPrice >= 0 && oldPrice > currentPrice) {
     const calculated = Math.round(((oldPrice - currentPrice) / oldPrice) * 100);
